@@ -37,7 +37,7 @@ HarmonyOS NEXT 沙箱**禁止普通应用 fork/exec 自带 ELF 二进制**，
 
 ### NAPI 接口契约
 
-Go 侧通过 `InitializeModule` 向 ArkTS 注册方法。本轮已补齐/修正并完成构建核对的契约点如下（以
+Go 侧通过 `InitializeModule` 向 ArkTS 注册方法。当前与实现对齐的契约点如下（以
 `proxy_core/src/main/cpp/types/` 的 `.d.ts` 声明与 Go 实现为准）：
 
 | 方法 | 说明 |
@@ -63,7 +63,8 @@ sequenceDiagram
   U->>A: 点击连接
   A->>S: startVpnExtensionAbility(want)
   S->>S: vpnConnection.create(VpnConfig) → TUN fd
-  S->>G: startTun(fd, callback)
+  S->>G: installSocketProtection(callback)
+  S->>G: startTun(fd)
   G-->>S: callback(id, fd)（socket protect 时机）
   G->>G: sing_tun.New({FileDescriptor: fd, AutoRoute: false})
   Note over G: 流量经 TUN fd 进入 mihomo 隧道
@@ -77,7 +78,7 @@ sequenceDiagram
 UI 与 VPN 服务通过 LocalSocket 通信，协议见 `RpcProtocol.ets`：
 
 - 请求：`{key, method, params[]}`（NDJSON：UTF-8 JSON + 单个 LF `0x0A` 分帧）
-- 响应：`{key, method, result, error}`
+- 响应：`{key, method, result?, error?}`（成功只有 `result`，失败只有 `error`）
 - key=0 表示服务端主动推送（日志、事件）
 
 方法枚举（RpcMethod）与 Go 侧 `ClashRpcType` 一一对应。

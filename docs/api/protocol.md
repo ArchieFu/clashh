@@ -1,161 +1,268 @@
-# ClashH API 文档
+# ClashH API 协议
 
-## 1. NAPI 接口（libflclash.so）
+ClashH 的接口分为两层：
 
-Go 内核经 NAPI 暴露给 ArkTS 的接口（`proxy_core/src/main/cpp/types/libflclash/Index.d.ts`）：
+- **NAPI**：VPN 扩展进程内的 ArkTS 代码直接调用 `libflclash.so`（mihomo 内核 + Go 适配层）。
+  声明文件为 `proxy_core/src/main/cpp/types/libflclash/Index.d.ts`，导出注册在
+  `proxy_core/src/flclash/main_cgo.go`。
+- **RPC**：UI 进程通过 LocalSocket 调用 VPN 扩展进程。协议实现位于
+  `proxy_core/src/main/ets/core/`（`RpcProtocol.ets`、`RpcFraming.ets`、`ClashClient.ets`、
+  `SocketProxyService.ets`、`ClashVpnService.ets`）。
 
-| 函数 | 参数 | 返回 | 说明 |
-| --- | --- | --- | --- |
-| `initClash` | homeDir, version | number | 初始化内核（0 成功） |
-| `startTun` | fd | number | 启动 TUN 隧道 |
-| `stopTun` | - | void | 停止 TUN |
-| `forceGc` | - | void | 强制 GC |
-| `getVpnOptions` | - | string | VPN 配置 JSON |
-| `validateConfig` | params | string | 校验配置 |
-| `updateConfig` | params | string | 更新配置 |
-| `getProxies` | - | string | 代理列表 JSON |
-| `getTraffic` | - | string | 实时流量 JSON |
-| `getTotalTraffic` | - | string | 总流量 JSON |
-| `resetTraffic` | - | void | 重置流量 |
-| `changeProxy` | params | string | 切换节点 |
-| `asyncTestDelay` | params | string | 延迟测试 |
-| `getConnections` | - | string | 连接列表 JSON |
-| `closeConnections` | - | void | 关闭全部连接 |
-| `closeConnection` | id | void | 关闭指定连接 |
-| `getExternalProviders` | - | string | 供应商列表 |
-| `startLog` | callback | void | 注册日志回调 |
-| `stopLog` | - | void | 停止日志 |
-| `startIpc` | path | void | 启动 IPC 服务 |
+载荷数据模型见 [types.md](types.md)。
 
-## 2. RPC 协议（UI <-> VPN 服务）
+## 1. NAPI 接口
 
-传输：LocalSocket（Unix domain socket），路径：`{filesDir}/ClashH.sock`。
-分帧：**NDJSON**——UTF-8 编码的 JSON 文本 + 单个 LF（`0x0A`）。ArkTS 双端与 Go 侧
-`proxy_core/src/flclash/ipc.go` 必须使用同一契约。
+### 1.1 内核与隧道
 
-### 2.1 帧格式
+| 函数 | 签名 | 说明 |
+| --- | --- | --- |
+| `initClash` | `(homeDir: string) => boolean` | 初始化内核，`homeDir` 通常为应用 `filesDir` |
+| `startListener` | `() => boolean` | 启动 mihomo 代理监听器 |
+| `startTun` | `(fd: number) => boolean` | 用系统 VPN 提供的 TUN fd 启动隧道 |
+| `stopTun` | `() => void` | 停止 TUN 隧道 |
+| `stopListener` | `() => void` | 停止代理监听器 |
+| `getTunStartupStatus` | `() => string` | 隧道启动状态：`ready`、`idle`、`failed` 或 `failed:<CODE>` |
+| `getTunDiagnostics` | `() => string` | TUN 诊断快照 JSON；空串表示暂无诊断 |
+| `forceGc` | `() => void` | 强制回收 Go 侧内存（当前无 ArkTS 调用点） |
+
+启动顺序固定为 `initClash` → `startListener` → `startTun`；隧道启动后轮询
+`getTunStartupStatus()` 直到 `ready`，`idle` 或 `failed:*` 视为连接失败。
+
+### 1.2 出站保护
+
+| 函数 | 签名 | 说明 |
+| --- | --- | --- |
+| `installSocketProtection` | `(callback: (id, fd) => void) => boolean` | 注册逐 socket 保护回调；返回 `false` 表示 TUN-PROTECT 不可用 |
+| `pauseSocketProtection` | `(vpnGone: boolean) => void` | 暂停保护门闩；`vpnGone` 表示系统 VPN 已消失 |
+| `completeSocketProtection` | `(id: number, confirmed: boolean) => void` | 回报某个 socket 的保护结果 |
+
+内核每次拨号都会回调 `callback(id, fd)`，ArkTS 必须对 fd 调用系统 `protect()`，再用
+`completeSocketProtection(id, confirmed)` 回报；未确认的 socket 会被内核拒绝拨号。
+
+### 1.3 配置
+
+| 函数 | 签名 | 说明 |
+| --- | --- | --- |
+| `validateConfig` | `(params: string) => Promise<string>` | 校验 YAML 配置内容，返回 `{"status":"valid"}` 或 `{"status":"invalid","error":...}` |
+| `updateConfig` | `(params: string) => Promise<string>` | 应用配置；`params` 为 JSON 字符串，结构见 [types.md](types.md) 的 `UpdateConfigRequest` |
+| `updateDns` | `(dnsList: string) => Promise<void>` | 更新系统 DNS 列表 |
+| `getVpnOptions` | `() => string` | VPN 参数 JSON：`enable`、`ipv4Address`、`dnsServer`、`ipv6`、`mtu`、`routes` |
+
+`updateConfig` 成功时当前实现返回空串；应用同时兼容 `{"status":"valid"}`。失败返回
+`{"status":"invalid","error":...}`。`validateConfig` 成功固定返回 `{"status":"valid"}`。
+
+### 1.4 查询与操作
+
+| 函数 | 签名 | 说明 |
+| --- | --- | --- |
+| `getVersion` | `() => string` | 内核版本 JSON：`{"version":"..."}` |
+| `getMemory` | `() => Promise<string>` | Go 内存占用 JSON：`MemoryInfo` |
+| `getProxies` | `() => string` | 代理表 JSON：`{ "proxies": { ... } }` |
+| `getTraffic` | `() => string` | 实时流量 JSON：`TrafficInfo` |
+| `getTotalTraffic` | `() => string` | 累计流量 JSON：`TotalTrafficInfo` |
+| `resetTraffic` | `() => void` | 重置累计流量计数 |
+| `changeProxy` | `(params: string) => Promise<string>` | 切换节点；`params` 为 `ChangeProxyRequest` JSON。成功返回空串，失败返回错误文本 |
+| `asyncTestDelay` | `(params: string) => Promise<string>` | 单节点测速；`params` 为 `DelayRequest` JSON，返回 `{"delay":<ms>}`，超时为 `{"delay":-1}` |
+| `getConnections` | `() => string` | 连接列表 JSON：`ConnectionsResponse` |
+| `closeConnections` | `() => boolean` | 关闭全部连接 |
+| `closeConnection` | `(connectionId: string) => boolean` | 关闭指定连接 |
+| `getExternalProviders` | `() => string` | 外部 provider 列表 JSON |
+| `getRequestList` | `() => string` | 内核记录的连接请求列表 JSON（含已关闭连接的终值） |
+| `clearRequestList` | `() => void` | 清空请求记录 |
+
+### 1.5 日志与 IPC
+
+| 函数 | 签名 | 说明 |
+| --- | --- | --- |
+| `startLog` | `(callback: (message, value) => void) => void` | 注册日志回调；`value` 为 `LogInfo` JSON |
+| `stopLog` | `() => void` | 停止日志回调 |
+| `startIpc` | `(path: string) => void` | 启动 Go 侧 Unix socket IPC 服务（旧路径，当前无 ArkTS 调用点） |
+
+### 1.6 未声明的 Go 导出
+
+`main_cgo.go` 还注册了 5 个未写入 `Index.d.ts`、也没有 ArkTS 调用点的符号：
+`shutdownClash`、`loadConfig`、`setState`、`setMode`、`setMixedPort`。它们属于内核内部
+或历史接口，**不属于** ArkTS 可见的 NAPI 契约；对接时以 `Index.d.ts` 为准。当前 RPC 服务由
+ArkTS `SocketProxyService` 提供，Go 侧 `startIpc` 未启用。
+
+## 2. RPC 协议
+
+### 2.1 传输与分帧
+
+传输为 LocalSocket（Unix domain socket），路径 `{filesDir}/ClashH.sock`。VPN 扩展在
+`ClashVpnAbility.onCreate` 中启动 `SocketProxyService`，UI 侧 `ClashClient` 连接同一路径。
+
+分帧为 **NDJSON**：UTF-8 JSON 文本 + 单个 LF（`0x0A`）。两端必须使用同一契约。
 
 ```text
 {"key":1,"method":5,"params":["Group1","Node1"]}\n
 ```
 
-- 编码：`RpcFraming.encodeFrame(obj)`，等价于 `JSON.stringify(obj) + '\n'` 的 UTF-8 字节。
-- 解码：按**字节**累积，遇到 `0x0A` 才把该帧整段做 UTF-8 解码，再 `JSON.parse`。
-  - 半包：一个 LocalSocket message 可能只含一帧的一部分，剩余字节留在该连接缓冲；
-  - 粘包：一个 message 可能含多帧，全部依次解出；
-  - 多字节字符：切帧只看 `0x0A`，中文/emoji 被拆到两个 message 也不会乱码
-    （UTF-8 续字节范围为 0x80–0xBF，不可能出现 0x0A）；
+- 编码：`JSON.stringify(obj) + '\n'` 的 UTF-8 字节。
+- 解码：按字节累积，遇到 `0x0A` 才把该帧整段做 UTF-8 解码，再 `JSON.parse`。
+  - 半包：一个 LocalSocket message 可能只含一帧的一部分，剩余字节留在连接缓冲；
+  - 粘包：一个 message 可能含多帧，依次解出；
+  - 多字节字符：切帧只看 `0x0A`，UTF-8 续字节不会出现 `0x0A`，中文/emoji 跨 message 不会乱码；
   - 空帧（连续分隔符）忽略。
-- 为什么不用裸 `EOF`：`EOF` 是普通文本，`params`/`result` 里出现 "EOF" 会把一帧截断或误解；
-  JSON 字符串里的换行会被 `JSON.stringify` 转义成 `\n` 两个字符，正常帧内不会出现裸 `0x0A`。
-- **旧协议已废弃**：`RPC_EOF = 'EOF'` 已从 `RpcProtocol.ets` 移除，两端不得再发送或按
-  `EOF` 文本分隔解析。帧实现见 `proxy_core/src/main/ets/core/RpcFraming.ets`。
+- 不使用文本 `EOF` 作为分隔符：帧内 JSON 字符串可能包含 `"EOF"`，按文本切分会误截断。
+- 帧实现见 `proxy_core/src/main/ets/core/RpcFraming.ets`。
 
-### 2.2 限长、并发与错误关闭策略（两端一致）
+### 2.2 限长与并发
 
 | 限制 | 值 | 超限行为 |
 | --- | --- | --- |
-| 单帧上限 | 1 MiB = 1,048,576 字节 | 协议错误：断开该连接，记录错误码/字节数（不记录载荷） |
-| 单连接未分帧缓冲上限 | 2 MiB = 2,097,152 字节 | 同上，防止对端不发分隔符时无限缓冲 |
-| 客户端并发挂起请求 | 256 | 新请求立即 reject，不注册等待 |
-| 服务端单连接并发帧 | 64 | 该帧回 `{"key":<key>,"method":<method>,"error":"服务端繁忙，请稍后重试"}`，连接保留 |
+| 单帧上限 | 1 MiB（1,048,576 字节） | 协议错误：断开连接，记录错误码与字节数（不记录载荷） |
+| 单连接未分帧缓冲上限 | 2 MiB（2,097,152 字节） | 同上，防止对端不发分隔符时无限缓冲 |
+| 客户端并发挂起请求 | 256 | 新请求立即失败，不注册等待 |
+| 服务端单连接并发帧 | 64 | 该帧返回 `{"key":<key>,"method":<method>,"error":"服务端繁忙，请稍后重试"}`，连接保留 |
 
-- 分帧超限后**无法安全重新同步**（后续 `0x0A` 可能只是超长 payload 的一部分），
-  两端都必须断开连接、清空半包、让该连接挂起请求失败。
-- 连接关闭、重连、`disconnect()` 时清空连接缓冲：旧连接的半包不能拼进新连接。
-- 帧边界完好但内容非法（非法 JSON / 缺少 `key` / `method` 非整数）：
-  - 客户端：丢弃该帧，不打印载荷；
-  - 服务端：回 `{"key":0,"method":1,"error":"RPC 请求格式错误"}`（method 固定为
-    QueryTunnelState），连接保留。
-- 日志脱敏：分帧错误只记录错误码与字节数；解析失败只记录帧长度；任何日志不得打印
-  凭据或完整响应/请求载荷。
-- 发送方向同样受限：客户端请求帧、服务端响应帧超过 1 MiB 都拒绝发送
-  （服务端改为回错误帧），避免对端按协议错误断开。
+分帧超限后无法安全重新同步（后续 `0x0A` 可能只是超长 payload 的一部分），两端都必须断开
+连接、清空半包，并让该连接的挂起请求失败。连接关闭、重连或 `disconnect()` 时也清空缓冲，
+避免旧连接的半包拼进新连接。
 
-### 2.3 并发与响应匹配
+发送方向同样受限：客户端请求帧、服务端响应帧超过 1 MiB 都拒绝发送（服务端改为回错误帧）。
 
-- 同一连接可连续发送多个请求（pipelining）；服务端并发处理，响应**可以乱序**返回。
-- 响应用 `key` 匹配请求：客户端递增生成 `key`（> 0）并登记挂起请求，收到响应按 `key`
-  完成/失败；超时或断连后到达的响应直接忽略。
-- `key = 0` 是服务端主动推送（如 `SetLogObserver` 日志流），客户端分发给 `onMessage`
-  回调，不匹配挂起请求。
-- 每条连接独立缓冲，服务端在连接关闭时释放该连接的 framing 状态，避免半包随
-  `clientId` 复用串帧。
+### 2.3 请求、响应与推送
 
-### 2.4 Go 侧对齐要求（`proxy_core/src/flclash/ipc.go`）
-
-- 读：按累积字节找第一个 `\n`；单帧 > 1 MiB 或缓冲 > 2 MiB 时记录并关闭连接；
-  不要用 `conn.Read` 的单次返回值直接 `json.Unmarshal`（一次 Read 可能是半包或多帧）。
-- 写：每帧 JSON 后追加单个 `\n`（`json.NewEncoder(conn).Encode(v)` 自带换行），
-  不要再用 `append(res, []byte("EOF")...)`。
-- 并发：同一连接的多请求可并发处理、乱序写回，用 `key` 匹配；写操作需串行化
-  （单连接加写锁），避免多帧字节交错。
-
-### 2.5 请求
+请求：
 
 ```json
 { "key": 1, "method": 5, "params": ["Group1", "Node1"] }
 ```
 
-### 2.6 响应
+- `key`：正整数，客户端递增生成，用于匹配响应。
+- `method`：方法枚举，见 2.5。
+- `params`：数组，类型为 `(string | number | boolean)[]`；当前实现中多为字符串或布尔值。
+
+响应：
 
 ```json
-{ "key": 1, "method": 5, "result": "{\"status\":\"ok\"}", "error": "" }
+{ "key": 1, "method": 5, "result": "{\"status\":\"ok\"}" }
 ```
 
-### 方法枚举（RpcMethod / ClashRpcType）
+失败响应：
 
-| 值 | 方法 | 参数 | 说明 |
-| --- | --- | --- | --- |
-| 0 | QueryTrafficNow | - | 实时流量 |
-| 1 | QueryTunnelState | - | 隧道状态 |
-| 2 | QueryTrafficTotal | - | 总流量 |
-| 3 | QueryProxyGroup | - | 代理列表 |
-| 4 | QueryProviders | - | 供应商 |
-| 5 | ChangeProxy | [group, proxy] | 切换节点 |
-| 6 | HealthCheck | [name] | 单节点测速 |
-| 7 | UpdateProvider | [name] | 更新供应商 |
-| 8 | UploadProvider | [name, data] | 上传供应商 |
-| 9 | QueryConnections | - | 连接列表 |
-| 10 | CloseConnection | [id] | 关闭连接 |
-| 11 | ClearConnections | - | 清空连接 |
-| 12 | Load | [profileId] | 加载配置 |
-| 13 | StartClash | - | 启动内核 |
-| 14 | StopClash | - | 停止内核 |
-| 15 | ValidConfig | [yaml] | 校验配置 |
-| 16 | Reset | - | 重置 |
-| 17 | GetCountryCode | [ip] | 国家代码 |
-| 18 | UpdateGeoData | [type, name] | 更新 Geo |
-| 19 | RegisterOnMessage | - | 消息订阅 |
-| 20 | GetRequestList | - | 请求记录 |
-| 21 | ClearRequestList | - | 清空记录 |
-| 22 | SetLogObserver | - | 日志订阅 |
-| 23 | StopLogObserver | - | 停止日志 |
-| 24 | VpnOptions | - | VPN 选项 |
-| 25 | SetOptionState | [json] | 设置状态 |
-| 26 | GetVpnRunTime | - | VPN 运行时间 |
-| 27 | VpnConfigInited | - | VPN 就绪 |
-| 28 | SetNetInterfaces | [json] | 网络接口 |
-| 29 | DownloadConfig | [url, ua] | 下载配置 |
-| 30 | SetSystemDns | [dns] | 系统 DNS |
-| 31 | HealthCheckAll | - | 全部测速 |
-| 32 | HealthCheckBatch | [names] | 批量测速 |
-| 33 | GetVersion | - | 内核版本 |
-| 34 | GetMemory | - | 内存占用 |
-
-## 3. 数据模型
-
-详见 `docs/api/types.md`（完整 TS 模型定义）。
-
-## 4. VPN 生命周期
-
+```json
+{ "key": 1, "method": 5, "error": "代理组不能为空" }
 ```
+
+`RpcResult` 为 `{ key: number, method: number, result?: string, error?: string }`，成功时只有
+`result`，失败时只有 `error`，不会同时出现。`result` 通常是内层 JSON 的字符串形式，调用方
+需要再解析一次。
+
+同一连接可连续发送多个请求（pipelining），服务端并发处理，响应**可以乱序**返回。客户端按
+`key` 完成或失败挂起请求；超时或断连后到达的响应直接忽略。
+
+`key = 0` 是服务端主动推送（当前仅日志流），客户端分发给 `onMessage` 回调，不匹配挂起请求：
+
+```json
+{ "key": 0, "method": 22, "result": "{\"level\":\"info\",\"time\":\"...\",\"type\":\"...\",\"payload\":\"...\"}" }
+```
+
+### 2.4 错误处理
+
+- 帧边界完好但内容非法（非法 JSON、缺少 `key`、`method` 非整数）：服务端返回
+  `{"key":0,"method":1,"error":"RPC 请求格式错误"}`（method 固定为 `QueryTunnelState`），连接保留。
+- 单连接并发超限：返回 `服务端繁忙，请稍后重试`，连接保留。
+- 方法未实现：返回 `暂不支持的 RPC 方法: <method>`。
+- 参数非法：返回具体错误文本，例如 `代理组不能为空`、`连接 ID不能为空`。
+- 分帧错误只记录错误码与字节数；解析失败只记录帧长度；日志不得打印凭据或完整请求/响应载荷。
+
+### 2.5 方法枚举
+
+枚举定义见 `proxy_core/src/main/ets/core/RpcProtocol.ets` 的 `RpcMethod`（Go 侧对应
+`ClashRpcType`）。"实现"列为当前 `ClashVpnAbility.dispatch` 的实际状态。
+
+| 值 | 方法 | 参数 | 结果 | 状态 |
+| --- | --- | --- | --- | --- |
+| 0 | QueryTrafficNow | `[]` | `TrafficInfo` JSON | 实现 |
+| 1 | QueryTunnelState | `[]` 或 `['core-only']` | `TunnelStateResponse`；`core-only` 时仅 `{running}` | 实现 |
+| 2 | QueryTrafficTotal | `[]` | `TotalTrafficInfo` JSON | 实现 |
+| 3 | QueryProxyGroup | `[]` | `ProxiesEnvelope`（`{proxies, mode}`） | 实现 |
+| 4 | QueryProviders | `[]` | 外部 provider 列表 JSON | 实现 |
+| 5 | ChangeProxy | `[group, proxy]` | `{"status":"ok"}` | 实现（串行） |
+| 6 | HealthCheck | `[name]` | 单节点延迟结果 JSON | 实现 |
+| 7 | UpdateProvider | - | - | 未实现 |
+| 8 | UploadProvider | - | - | 未实现 |
+| 9 | QueryConnections | `[]` 或 `['with-monthly']` | `ConnectionsResponse`；`with-monthly` 时返回 `TrafficAccountingSample` | 实现 |
+| 10 | CloseConnection | `[id]` | `{"status":"ok"}` | 实现 |
+| 11 | ClearConnections | `[]` | `{"status":"ok"}` | 实现 |
+| 12 | Load | `[profileId]` | `updateConfig` 的成功结果 | 实现（串行） |
+| 13 | StartClash | `[]` | `{"status":"ok","running":true}` | 实现（串行） |
+| 14 | StopClash | `[]` | `{"status":"ok"}` | 实现（串行） |
+| 15 | ValidConfig | `[yaml]` | 校验结果 JSON | 实现 |
+| 16 | Reset | `[]` | `{"status":"ok"}` | 实现 |
+| 17 | GetCountryCode | - | - | 未实现 |
+| 18 | UpdateGeoData | - | - | 未实现 |
+| 19 | RegisterOnMessage | `[]` | `{"status":"ok"}` | 占位（空操作） |
+| 20 | GetRequestList | `[]` | 请求记录 JSON | 实现 |
+| 21 | ClearRequestList | `[]` | `{"status":"ok"}` | 实现 |
+| 22 | SetLogObserver | `[]` | 先回 `{"status":"ok"}`，随后 `key=0` 推送日志 | 实现 |
+| 23 | StopLogObserver | `[]` | `{"status":"ok"}` | 实现 |
+| 24 | VpnOptions | `[]` | VPN 参数 JSON | 实现 |
+| 25 | SetOptionState | `[optionsJson, skipReload?]` | `{"status":"ok"}` | 实现（串行） |
+| 26 | GetVpnRunTime | `[]` | `{"milliseconds":<number>}` | 实现 |
+| 27 | VpnConfigInited | `[]` | `{"status":"ok"}` | 占位（空操作） |
+| 28 | SetNetInterfaces | - | - | 未实现 |
+| 29 | DownloadConfig | - | - | 未实现 |
+| 30 | SetSystemDns | `[dns]` | `{"status":"ok"}` | 实现（串行） |
+| 31 | HealthCheckAll | - | - | 未实现 |
+| 32 | HealthCheckBatch | `[namesJson]` | 延迟结果数组 JSON | 实现 |
+| 33 | GetVersion | `[]` | `{"version":"..."}` | 实现 |
+| 34 | GetMemory | `[]` | `MemoryInfo` JSON | 实现 |
+
+`Load`、`StartClash`、`StopClash`、`SetOptionState`、`SetSystemDns`、`ChangeProxy` 会修改
+内核或配置状态，由 `ClashVpnAbility` 的串行队列处理；其余方法与它们并发执行。
+
+### 2.6 方法细节
+
+- `QueryTunnelState`：默认返回
+  `{"running":bool,"profileId":string,"optionsSig":string}`，`running` 要求内核标记为运行，
+  且系统 VPN 网卡未被明确判定为不存在；`params[0] === 'core-only'` 时只返回
+  `{"running":bool}`，供首页轮询。
+- `QueryProxyGroup`：内核返回裸代理表时包装为 `{"proxies":{...},"mode":"rule|global|direct"}`。
+- `QueryConnections`：`with-monthly` 返回
+  `{"connections":"<ConnectionsResponse JSON>","monthly":MonthlyTrafficSnapshot,"anchor":SessionAnchor|null}`；
+  其中 `connections` 是嵌套的 JSON 字符串。
+- `ChangeProxy`：NAPI `changeProxy` 成功返回空串，RPC 层转换为 `{"status":"ok"}`；非空返回值
+  作为错误抛出，避免 UI 误判切换成功。
+- `Load`：返回 `updateConfig` 的结果；空串或 `{"status":"valid"}` 表示成功，
+  `{"status":"invalid",...}` 会被转换为 RPC 错误。
+- `SetOptionState`：`optionsJson` 为 `OptionState`；第二个参数为 `true` 时调用方会自行 `Load`，
+  服务端不再重载配置，避免一次连接流程解析两遍配置。
+- `SetSystemDns`：只接受字符串。
+- `SetLogObserver`：注册后每条日志以 `key=0`、`method=22` 推送，`result` 为 `LogInfo` JSON。
+- `HealthCheckBatch`：`namesJson` 是节点名数组的 JSON 字符串；服务端每批 8 个节点并发测速，
+  返回各节点 `asyncTestDelay` 结果的 JSON 数组。
+- 未实现的方法（7、8、17、18、28、29、31）统一返回 `暂不支持的 RPC 方法: <method>`。
+
+### 2.7 Go 侧 IPC 说明
+
+Go 侧 `proxy_core/src/flclash/ipc.go` 保留了同协议的 Unix socket 实现（由 `startIpc` 启动），
+但当前 ArkTS 入口没有调用它，发布路径上的 RPC 服务端是 `SocketProxyService`。`ipc.go` 的
+`handleRemoteRequest` 只实现方法表的一个子集，其余返回 `不支持的方法: <method>`。若重新启用
+Go IPC，必须与本章的分帧、限长、错误码和 `key` 语义保持一致。
+
+## 3. VPN 生命周期
+
+```text
 用户点击连接
-  -> HomePage.startVpn()
-  -> vpnExtension.startVpnExtensionAbility(want)
-  -> 系统拉起 ClashVpnAbility
-  -> onCreate: 启动 SocketProxyService（RPC 服务端）
+  -> UI 启动 VpnExtensionAbility
+  -> 系统创建 ClashVpnAbility
+  -> onCreate: SocketProxyService.startService()，监听 {filesDir}/ClashH.sock
   -> UI 的 ClashClient 连接 LocalSocket
-  -> 用户授权后 createVpnConnection -> TUN fd
-  -> startTun(fd) -> sing_tun 接管流量
+  -> RPC StartClash
+  -> startCore:
+       initClash(filesDir)
+       installSocketProtection(callback)
+       系统 createVpnConnection 取得 TUN fd
+       protectProcess()（保护扩展进程自身出站流量）
+       startListener()
+       startTun(tunFd)
+       轮询 getTunStartupStatus() 直到 ready（5 秒超时）
+  -> 返回 {"status":"ok","running":true}
 ```
+
+停止时依次执行 `stopLog` → `pauseSocketProtection` → `stopTun` → `stopListener` → 系统
+`stopVpn`；扩展销毁时 `SocketProxyService.destroy()` 关闭 socket 并释放连接状态。
