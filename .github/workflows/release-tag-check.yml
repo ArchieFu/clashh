@@ -1,0 +1,24 @@
+name: release-tag-check
+
+# 仅在推送 v* 标签时校验标签与源码版本一致。
+# 不构建、不签名、不需要任何 secret；历史标签不移动、不重打。
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  consistency:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check release tag consistency
+        run: bash scripts/check-release-consistency.sh --tag "${GITHUB_REF_NAME}" --require-worktree-match

@@ -32,6 +32,7 @@ oh_modules/
 *.so
 *.dylib
 proxy_core/src/flclash/libflclash.so
+proxy_core/libs/
 proxy_core/src/flclash/core/
 proxy_core/src/flclash/core
 proxy_core/src/flclash/gvisor-ohos/

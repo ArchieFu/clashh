@@ -1,0 +1,31 @@
+name: repo-checks
+
+# 只做静态检查：不构建 HAP、不接触签名材料、不需要任何 secret。
+# 脚本说明见 scripts/check-no-secrets.sh 与 docs/security/signing-credential-rotation.md。
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Bash syntax check
+        run: |
+          set -euo pipefail
+          for f in scripts/*.sh proxy_core/src/flclash/*.sh; do
+            echo "bash -n $f"
+            bash -n "$f"
+          done
+
+      - name: Check for signing material or credentials
+        run: bash scripts/check-no-secrets.sh
