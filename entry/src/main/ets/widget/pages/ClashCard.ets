@@ -58,6 +58,8 @@ struct ClashCard {
   @LocalStorageProp('reconnecting') reconnecting: boolean = false;
   @LocalStorageProp('busy') busy: boolean = false;
   @LocalStorageProp('delayBusy') delayBusy: boolean = false;
+  /** 是否存在当前配置；没有配置时卡片给出「未选择配置」与进入应用的提示。 */
+  @LocalStorageProp('hasProfile') hasProfile: boolean = true;
   @LocalStorageProp('profileName') profileName: string = '--';
   @LocalStorageProp('nodeName') nodeName: string = '--';
   @LocalStorageProp('nodeCount') nodeCount: number = 0;
@@ -82,7 +84,7 @@ struct ClashCard {
 
   /** call 事件：不弹界面，后台拉起 EntryAbility 执行 VPN 切换。 */
   private toggleVpn(): void {
-    if (this.busy) {
+    if (this.busy || !this.hasProfile) {
       return;
     }
     postCardAction(this, {
@@ -97,7 +99,7 @@ struct ClashCard {
 
   /** call 事件：只测屏上 3 个节点，测完由 EntryAbility 回刷卡片。 */
   private testDelay(): void {
-    if (this.delayBusy) {
+    if (this.delayBusy || !this.hasProfile || this.nodeCount <= 0) {
       return;
     }
     postCardAction(this, {
@@ -292,7 +294,12 @@ struct ClashCard {
     .height(size)
     .margin({ right: rightMargin, top: topMargin })
     .onClick(() => {
-      this.toggleVpn()
+      // 没有配置时点火箭改为进入应用选配置，避免后台切换 VPN 静默失败。
+      if (this.hasProfile) {
+        this.toggleVpn();
+      } else {
+        this.openApp();
+      }
     })
   }
 
@@ -317,10 +324,11 @@ struct ClashCard {
     .backgroundColor($r('app.color.button_container_background'))
     .border({ width: 1, color: $r('app.color.card_glass_border') })
     .margin({ right: 14, bottom: 12 })
+    .opacity(this.hasProfile && this.nodeCount > 0 ? 1 : 0.45)
     .justifyContent(FlexAlign.Center)
     .alignItems(VerticalAlign.Center)
     .onClick(() => {
-      this.testDelay()
+      this.testDelay();
     })
   }
 
@@ -353,9 +361,23 @@ struct ClashCard {
         .width('100%')
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
+    } else if (!this.hasProfile) {
+      Text($r('app.string.card_no_profile_hint'))
+        .fontSize(size - 1)
+        .fontColor($r('app.color.text_secondary'))
+        .width('100%')
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
     } else if (this.dropped) {
       // 1*2 卡片横向空间紧，比节点名小 1fp，避免「已断开 · 点此…」被截断。
       Text($r('app.string.card_dropped_hint'))
+        .fontSize(size - 1)
+        .fontColor($r('app.color.text_secondary'))
+        .width('100%')
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+    } else if (this.nodeName.length === 0 || this.nodeName === '--') {
+      Text($r('app.string.card_no_nodes'))
         .fontSize(size - 1)
         .fontColor($r('app.color.text_secondary'))
         .width('100%')
@@ -376,7 +398,7 @@ struct ClashCard {
   WideContent() {
     Row() {
       Column({ space: 3 }) {
-        Text(this.profileName)
+        Text(this.hasProfile ? this.profileName : $r('app.string.card_no_profile'))
           .fontSize(15)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary'))
@@ -404,7 +426,7 @@ struct ClashCard {
   @Builder
   LargeContent() {
     Column({ space: 6 }) {
-      Text(this.profileName)
+      Text(this.hasProfile ? this.profileName : $r('app.string.card_no_profile'))
         .fontSize(17)
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.text_primary'))
@@ -445,6 +467,13 @@ struct ClashCard {
             .layoutWeight(1)
         } else if (this.checking) {
           Text($r('app.string.home_checking'))
+            .fontSize(10)
+            .fontColor($r('app.color.text_secondary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .layoutWeight(1)
+        } else if (!this.hasProfile) {
+          Text($r('app.string.card_no_profile_hint'))
             .fontSize(10)
             .fontColor($r('app.color.text_secondary'))
             .maxLines(1)

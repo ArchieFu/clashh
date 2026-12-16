@@ -5,6 +5,7 @@ import trafficLedgerTests from './TrafficLedger.test';
 import configImportTests from './ConfigImport.test';
 import vpnStateTests from './VpnState.test';
 import toolsRequestsTests from './ToolsRequests.test';
+import cardNodeViewTests from './CardNodeView.test';
 import { describe, it, expect } from '@ohos/hypium';
 import { isHttpSubscription, normalizeProfileInput } from '../main/ets/service/ProfileInput';
 import { applyDomesticDirectRules } from '../main/ets/service/DomesticDirectRules';
@@ -19,6 +20,7 @@ export default function profileInputTest() {
   configImportTests();
   vpnStateTests();
   toolsRequestsTests();
+  cardNodeViewTests();
   describe('ProfileInput', () => {
     it('trimsScannedSubscription', 0, () => {
       expect(normalizeProfileInput('  https://example.com/sub  ')).assertEqual('https://example.com/sub');

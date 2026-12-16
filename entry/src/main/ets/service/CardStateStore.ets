@@ -8,6 +8,7 @@
 // JSON.parse / ForEach，因此把节点列表展开成固定的 3 组扁平字段传给卡片。
 
 import { common } from '@kit.AbilityKit';
+import { fileIo } from '@kit.CoreFileKit';
 import { formBindingData, formInfo, formProvider } from '@kit.FormKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ClashClient, ClashClientState, RpcMethod } from 'proxy_core';
@@ -16,6 +17,7 @@ import { isOwnVpnActive } from './VpnNetworkStatus';
 import { CardInverseColorStore } from './CardInverseColorStore';
 import { VpnSessionStore } from './VpnSessionStore';
 import { resolveCardVpnFlags } from './VpnPresence';
+import { CardNode, NodeView, parseConfigNodeView, parseNodeView } from './CardNodeView';
 
 const TAG = 'CardStateStore';
 
@@ -23,17 +25,12 @@ const TAG = 'CardStateStore';
 export const CARD_NODE_LIMIT = 3;
 /** 卡片测速只测屏上 3 个节点，超时后读 history 兜底。 */
 const CARD_DELAY_TEST_TIMEOUT_MS = 10000;
+/** 离线解析配置节点的大小上限：卡片提供方只有 10 秒生命周期，超大配置宁可退回上次选择。 */
+const MAX_OFFLINE_CONFIG_BYTES = 2 * 1024 * 1024;
 
 /** 官方 supportDimensions 取值。用户口径的「2*1 宽条」实际对应 '1*2'（1 行 2 列）。 */
 export const CARD_DIMENSION_1_2 = '1*2';
 export const CARD_DIMENSION_2_2 = '2*2';
-
-export interface CardNode {
-  name: string;
-  /** 毫秒；-1 表示超时 / 未测速 */
-  delay: number;
-  current: boolean;
-}
 
 export interface CardSnapshot {
   formId: string;
@@ -49,6 +46,8 @@ export interface CardSnapshot {
   busy: boolean;
   /** 延迟测速中（2*2 测速按钮反馈，与 busy 互不干扰） */
   delayBusy: boolean;
+  /** 是否存在当前配置；false 时卡片显示「未选择配置」空状态 */
+  hasProfile: boolean;
   /** 大字：当前订阅名称 */
   profileName: string;
   /** 小字：当前连接节点 */
@@ -78,6 +77,8 @@ export function initialSnapshot(formId: string, dimension: string, textColor: st
     reconnecting: false,
     busy: false,
     delayBusy: false,
+    // 首帧尚未核对配置，先按「有配置」显示占位名，避免闪一下「未选择配置」。
+    hasProfile: true,
     profileName: '--',
     nodeName: '--',
     textColor: textColor,
@@ -101,10 +102,11 @@ export function buildBindingData(snapshot: CardSnapshot): formBindingData.FormBi
     'reconnecting': snapshot.reconnecting,
     'busy': snapshot.busy,
     'delayBusy': snapshot.delayBusy,
+    'hasProfile': snapshot.hasProfile,
     'profileName': snapshot.profileName,
-      'nodeName': snapshot.nodeName,
-      'textColor': snapshot.textColor,
-      'updatedAt': snapshot.updatedAt,
+    'nodeName': snapshot.nodeName,
+    'textColor': snapshot.textColor,
+    'updatedAt': snapshot.updatedAt,
     'nodeCount': snapshot.nodeCount,
     // 纯符号，无需多语言：卡片底部显示「还有 N 个节点」
     'nodeCountText': snapshot.nodeCount > CARD_NODE_LIMIT
@@ -126,6 +128,7 @@ interface CardBaseState {
   /** 系统查询失败：卡片显示「状态核对中」，而不是猜一个确定态。 */
   checking: boolean;
   dropped: boolean;
+  hasProfile: boolean;
   profileName: string;
   nodeName: string;
   textColor: string;
@@ -134,97 +137,21 @@ interface CardBaseState {
   nodes: CardNode[];
 }
 
-interface DelayHistory {
-  time: number;
-  delay: number;
-}
-
-interface ProxyStatus {
-  name: string;
-  now?: string;
-  all?: string[];
-  type: string;
-  history?: DelayHistory[];
-}
-
-interface ProxiesResponse {
-  proxies?: Record<string, ProxyStatus>;
-}
-
-interface NodeView {
-  current: string;
-  nodes: CardNode[];
-  total: number;
-}
-
-/** 沿代理组引用关系解析出真实出口节点（与 HomeViewModel.findCurrentNode 同源）。 */
-function resolveNode(proxyMap: Record<string, ProxyStatus>, name: string, visited: Set<string>): string {
-  if (visited.has(name)) {
-    return name;
+/** 读取配置 YAML 原文；不存在、空文件或超过大小上限时返回空串。 */
+async function readProfileContent(context: common.Context, uid: string): Promise<string> {
+  const path = `${context.filesDir}/profiles/${uid}.yaml`;
+  const stat = await fileIo.stat(path);
+  if (stat.size <= 0 || stat.size > MAX_OFFLINE_CONFIG_BYTES) {
+    return '';
   }
-  visited.add(name);
-  const proxy = proxyMap[name];
-  return proxy?.now ? resolveNode(proxyMap, proxy.now, visited) : name;
-}
-
-function latestDelay(proxy: ProxyStatus | undefined): number {
-  const history = proxy?.history;
-  if (history === undefined || history.length === 0) {
-    return -1;
-  }
-  const last = history[history.length - 1];
-  return last.delay > 0 ? last.delay : -1;
+  return await fileIo.readText(path);
 }
 
 /**
- * 从 /proxies 一次解析出：当前出口节点、卡片要展示的节点列表、组内节点总数。
- * 当前节点固定排第一行（卡片上最该看到的就是它），其余按订阅顺序补齐。
- */
-function parseNodeView(raw: string, limit: number): NodeView {
-  const response = JSON.parse(raw) as ProxiesResponse;
-  const proxyMap = response.proxies ?? response as Record<string, ProxyStatus>;
-  const groups = Object.values(proxyMap).filter((proxy: ProxyStatus) =>
-    proxy.name !== 'GLOBAL' && proxy.now !== undefined);
-  const referenced: Set<string> = new Set();
-  groups.forEach((proxy: ProxyStatus) => {
-    proxy.all?.forEach((name: string) => referenced.add(name));
-  });
-  const root = groups.find((proxy: ProxyStatus) => !referenced.has(proxy.name)) ?? groups[0];
-  const current = root?.now
-    ? resolveNode(proxyMap, root.now, new Set<string>())
-    : (proxyMap['GLOBAL']?.now ?? '');
-
-  let members: string[] = [];
-  if (root?.all !== undefined && root.all.length > 0) {
-    members = root.all.filter((name: string) => proxyMap[name] !== undefined);
-  } else {
-    members = Object.keys(proxyMap).filter((name: string) =>
-      name !== 'GLOBAL' && proxyMap[name].now === undefined);
-  }
-
-  const ordered: string[] = [];
-  // 当前出口固定第一行：即使它不在 root.all 里（DIRECT / 负载均衡 / 链式组），
-  // 卡片上最该看到的仍然是它，不能让第一行退回成「订阅里排序最靠前」的节点。
-  if (current.length > 0) {
-    ordered.push(current);
-  }
-  members.forEach((name: string) => {
-    if (ordered.length < limit && ordered.indexOf(name) < 0) {
-      ordered.push(name);
-    }
-  });
-
-  const nodes: CardNode[] = ordered.map((name: string): CardNode => ({
-    name,
-    delay: latestDelay(proxyMap[name]),
-    current: name === current
-  }));
-  return { current, nodes, total: members.length };
-}
-
-/**
- * 查询节点视图。VPN 扩展的 LocalSocket 服务端支持多客户端，
- * 卡片提供方进程可以独立连一次；失败时降级到配置里保存的上次节点选择。
+ * 查询节点视图。VPN 连接中优先走内核 /proxies（带实时延迟）；
+ * 未连接（或内核未响应）时直接解析当前配置 YAML，这样刚导入配置、还没点过「连接」
+ * 或没手动切过节点时，卡片也能显示节点列表与当前节点，而不是空着一片。
+ * 两条路都失败时才降级到配置里保存的上次节点选择。
  */
 async function queryNodeView(
   context: common.Context, connected: boolean, store: ProfileStoreData
@@ -245,13 +172,26 @@ async function queryNodeView(
     }
   }
   const profile = store.profiles.find(item => item.uid === store.current);
-  const selected = Object.values(profile?.proxySelected ?? {})
-    .filter((name: string) => name.length > 0);
-  const nodes: CardNode[] = selected.slice(0, CARD_NODE_LIMIT)
+  const selected = profile?.proxySelected ?? {};
+  if (profile !== undefined) {
+    try {
+      const content = await readProfileContent(context, profile.uid);
+      if (content.length > 0) {
+        const view = parseConfigNodeView(content, selected, CARD_NODE_LIMIT);
+        if (view.nodes.length > 0) {
+          return view;
+        }
+      }
+    } catch (error) {
+      hilog.warn(0x0000, TAG, '离线解析配置节点失败: %{public}s', (error as Error).message);
+    }
+  }
+  const selectedNames = Object.values(selected).filter((name: string) => name.length > 0);
+  const nodes: CardNode[] = selectedNames.slice(0, CARD_NODE_LIMIT)
     .map((name: string, index: number): CardNode => ({
       name, delay: -1, current: index === 0
     }));
-  return { current: nodes.length > 0 ? nodes[0].name : '--', nodes, total: selected.length };
+  return { current: nodes.length > 0 ? nodes[0].name : '--', nodes, total: selectedNames.length };
 }
 
 /** 卡片「测速」按钮用：取回当前展示的节点名，只测这几个，避免全组测速耗时过长。 */
@@ -304,15 +244,20 @@ async function collectBase(context: common.Context): Promise<CardBaseState> {
   const connected = flags.connected;
   const dropped = flags.dropped;
   const checking = flags.checking;
+  let hasProfile = false;
   let profileName = '--';
   let store: ProfileStoreData = { profiles: [], current: '' };
   try {
     store = await new ProfileRepository(context).list();
-    profileName = store.profiles.find(item => item.uid === store.current)?.name ?? '--';
+    const profile = store.profiles.find(item => item.uid === store.current);
+    hasProfile = profile !== undefined;
+    profileName = profile?.name ?? '--';
   } catch (error) {
     hilog.warn(0x0000, TAG, '读取当前配置失败: %{public}s', (error as Error).message);
   }
-  const view = await queryNodeView(context, connected, store);
+  const view: NodeView = hasProfile
+    ? await queryNodeView(context, connected, store)
+    : { current: '--', nodes: [], total: 0 };
   const textColor = await new CardInverseColorStore(context).read();
   const now = new Date();
   const updatedAt = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
@@ -320,6 +265,7 @@ async function collectBase(context: common.Context): Promise<CardBaseState> {
     connected,
     checking,
     dropped,
+    hasProfile,
     profileName,
     nodeName: view.current,
     textColor,
@@ -343,6 +289,7 @@ function snapshotOf(
     reconnecting,
     busy,
     delayBusy,
+    hasProfile: base.hasProfile,
     profileName: base.profileName,
     nodeName: base.nodeName,
     textColor: base.textColor,

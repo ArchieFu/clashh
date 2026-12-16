@@ -225,6 +225,14 @@
       "value": "暂无节点 · 点此进入应用"
     },
     {
+      "name": "card_no_profile",
+      "value": "未选择配置"
+    },
+    {
+      "name": "card_no_profile_hint",
+      "value": "点此进入应用添加"
+    },
+    {
       "name": "home_proxy_title",
       "value": "代理选择"
     },

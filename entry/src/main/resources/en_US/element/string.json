@@ -181,6 +181,14 @@
       "value": "No nodes · tap to open app"
     },
     {
+      "name": "card_no_profile",
+      "value": "No profile selected"
+    },
+    {
+      "name": "card_no_profile_hint",
+      "value": "Tap to add one in the app"
+    },
+    {
       "name": "home_proxy_title",
       "value": "Proxies"
     },
