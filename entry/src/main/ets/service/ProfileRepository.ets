@@ -3,7 +3,7 @@ import { util } from '@kit.ArkTS';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { http } from '@kit.NetworkKit';
-import { Profile, ProfileType } from 'proxy_core';
+import { I18n, Profile, ProfileType } from 'proxy_core';
 import { convertShareLinks, isShareLinkPayload, ShareLinkResult } from './ShareLinkParser';
 import {
   checkDownloadSize, inspectConfigContent, inspectSubscriptionUrl, parseContentLength, planIndexRecovery,
@@ -123,7 +123,7 @@ export class ProfileRepository {
       type: ProfileType.Local,
       name: this.nameFromShareLinks(result),
       file: `${uid}.yaml`,
-      desc: `分享链接导入 · ${result.count} 个节点`,
+      desc: I18n.t('share_import_desc', result.count),
       updated: Date.now()
     };
     await this.saveNewProfile(profile, result.yaml);
@@ -143,11 +143,11 @@ export class ProfileRepository {
       // 先看源文件大小再复制，避免把超大文件完整拷进沙箱后才报错。
       const sourceStat = await fileIo.stat(source.fd);
       if (sourceStat.size > MAX_CONFIG_SIZE) {
-        throw new Error('配置文件不能超过 10 MB');
+        throw new Error(I18n.t('profile_repo_too_large'));
       }
       await fileIo.copyFile(source.fd, destination);
     } catch (error) {
-      throw new Error('读取配置文件失败: ' + (error as Error).message);
+      throw new Error(I18n.t('profile_repo_read_failed', (error as Error).message));
     } finally {
       if (source) {
         await this.closeFile(source);
@@ -187,12 +187,12 @@ export class ProfileRepository {
 
   async update(profile: Profile, allowInsecureHttp: boolean = false): Promise<Profile> {
     if (profile.type !== ProfileType.Remote || !profile.url) {
-      throw new Error('本地配置不支持在线更新');
+      throw new Error(I18n.t('profile_repo_local_no_update'));
     }
     // 已确认使用 http 的旧配置在更新时仍需调用方再次确认，不做静默降级。
     this.ensureSubscriptionUrl(profile.url, allowInsecureHttp);
     const content = await this.download(profile.url);
-    await this.writeText(this.profilePath(profile.uid), content);
+    await this.writeProfileContent(profile.uid, content);
     const updated: Profile = {
       uid: profile.uid,
       type: profile.type,
@@ -213,7 +213,7 @@ export class ProfileRepository {
   async setCurrent(uid: string): Promise<void> {
     const store = await this.list();
     if (!store.profiles.some((profile: Profile) => profile.uid === uid)) {
-      throw new Error('配置不存在');
+      throw new Error(I18n.t('profile_repo_not_found'));
     }
     store.current = uid;
     await this.saveIndex(store);
@@ -226,19 +226,19 @@ export class ProfileRepository {
     const normalizedUrl = url.trim();
     const normalizedDesc = desc.trim();
     if (normalizedName.length === 0) {
-      throw new Error('配置名称不能为空');
+      throw new Error(I18n.t('profile_repo_name_empty'));
     }
     if (normalizedName.length > 80) {
-      throw new Error('配置名称不能超过 80 个字符');
+      throw new Error(I18n.t('profile_repo_name_too_long'));
     }
     if (normalizedDesc.length > 500) {
-      throw new Error('备注不能超过 500 个字符');
+      throw new Error(I18n.t('profile_repo_desc_too_long'));
     }
 
     const store = await this.list();
     const profile = store.profiles.find((item: Profile) => item.uid === uid);
     if (!profile) {
-      throw new Error('配置不存在');
+      throw new Error(I18n.t('profile_repo_not_found'));
     }
     if (profile.type === ProfileType.Remote) {
       this.ensureSubscriptionUrl(normalizedUrl, allowInsecureHttp);
@@ -265,7 +265,7 @@ export class ProfileRepository {
     const store = await this.list();
     const profile = store.profiles.find((item: Profile) => item.uid === uid);
     if (!profile) {
-      throw new Error('配置不存在');
+      throw new Error(I18n.t('profile_repo_not_found'));
     }
     const selected: Record<string, string> = profile.proxySelected ?? {};
     selected[groupName] = proxyName;
@@ -295,12 +295,59 @@ export class ProfileRepository {
     await this.ensureDirectory();
     // 同样先读索引再写 YAML：避免 list() 把尚未登记的新文件当成孤立配置重建索引。
     const store = await this.list();
-    await this.writeText(this.profilePath(profile.uid), content);
+    await this.writeProfileContent(profile.uid, content);
     store.profiles.push(profile);
     if (store.current.length === 0) {
       store.current = profile.uid;
     }
     await this.saveIndex(store);
+  }
+
+  /**
+   * 原子写入配置正文：临时文件 + fsync + 备份 + rename。
+   * 订阅更新失败时保留旧 YAML，避免 TRUNC 覆盖后留下半份配置。
+   */
+  private async writeProfileContent(uid: string, content: string): Promise<void> {
+    const target = this.profilePath(uid);
+    const temporary = `${target}.tmp`;
+    const backup = `${target}.bak`;
+    let targetUnlinked = false;
+    try {
+      await this.writeText(temporary, content, true);
+      if (await this.exists(target)) {
+        try {
+          await fileIo.copyFile(target, backup);
+        } catch (backupError) {
+          // 备份失败不阻断更新：旧文件仍在，rename 成功后才替换。
+          console.warn('[ProfileRepository] 备份配置文件失败: ' + (backupError as Error).message);
+        }
+      }
+      try {
+        await fileIo.rename(temporary, target);
+      } catch (renameError) {
+        if ((renameError as BusinessError).code !== 13900015) {
+          throw renameError as Error;
+        }
+        try {
+          await fileIo.unlink(target);
+          targetUnlinked = true;
+        } catch (unlinkError) {
+          // 目标不存在时继续尝试 rename。
+        }
+        await fileIo.rename(temporary, target);
+      }
+    } catch (error) {
+      // 覆盖式 rename 的退回路径已删掉旧文件；从本次刚写的备份恢复。
+      if (targetUnlinked && await this.exists(backup)) {
+        try {
+          await fileIo.copyFile(backup, target);
+        } catch (restoreError) {
+          console.warn('[ProfileRepository] 恢复配置备份失败: ' + (restoreError as Error).message);
+        }
+      }
+      await this.removeQuietly(temporary);
+      throw error as Error;
+    }
   }
 
   /**
@@ -342,13 +389,17 @@ export class ProfileRepository {
         connectTimeout: 15000,
         readTimeout: 30000,
         usingCache: false,
+        maxRedirects: 0,
         header: { 'User-Agent': 'ClashH/0.2.0' }
       });
       if (sizeProblem.length > 0) {
         throw new Error(sizeProblem);
       }
+      if (responseCode >= 300 && responseCode < 400) {
+        throw new Error(I18n.t('profile_repo_redirect_blocked'));
+      }
       if (responseCode < 200 || responseCode >= 300) {
-        throw new Error('服务器返回 HTTP ' + responseCode);
+        throw new Error(I18n.t('profile_repo_http_status', String(responseCode)));
       }
       content = this.decodeChunks(chunks);
     } catch (error) {
@@ -357,7 +408,7 @@ export class ProfileRepository {
       }
       const detail = this.safeErrorMessage(error);
       console.error('[ProfileRepository] 订阅下载失败: ' + detail);
-      throw new Error('下载配置失败: ' + detail);
+      throw new Error(I18n.t('profile_repo_download_failed', detail));
     } finally {
       request.destroy();
     }
@@ -384,16 +435,16 @@ export class ProfileRepository {
   private safeErrorMessage(error: Object): string {
     const raw = (error as Error).message ?? '';
     const sanitized = sanitizeLogPayload(raw).trim();
-    return sanitized.length > 0 ? sanitized : '网络请求失败，请检查网络或订阅地址';
+    return sanitized.length > 0 ? sanitized : I18n.t('profile_repo_network_failed');
   }
 
   /** 订阅正文可能是 Clash YAML，也可能是（base64 编码的）分享链接列表，后者先转成 YAML。 */
   private normalizeSubscription(content: string): string {
     if (content.length === 0) {
-      throw new Error('配置内容为空');
+      throw new Error(I18n.t('profile_content_empty'));
     }
     if (content.length > MAX_CONFIG_SIZE) {
-      throw new Error('配置文件不能超过 10 MB');
+      throw new Error(I18n.t('profile_repo_too_large'));
     }
     if (isShareLinkPayload(content)) {
       return convertShareLinks(content).yaml;
@@ -405,14 +456,14 @@ export class ProfileRepository {
   /** 解析真实 YAML 结构，不再用字符串包含判断；空壳/注释掉的假关键字都会被拒绝。 */
   private validateConfigContent(content: string): void {
     if (content.length === 0) {
-      throw new Error('配置内容为空');
+      throw new Error(I18n.t('profile_content_empty'));
     }
     if (content.length > MAX_CONFIG_SIZE) {
-      throw new Error('配置文件不能超过 10 MB');
+      throw new Error(I18n.t('profile_repo_too_large'));
     }
     const check = inspectConfigContent(content);
     if (!check.valid) {
-      throw new Error('文件不是有效的 Clash/Mihomo YAML 配置：' + check.reason);
+      throw new Error(I18n.t('profile_repo_invalid_yaml', check.reason));
     }
   }
 
@@ -429,7 +480,7 @@ export class ProfileRepository {
         await fileIo.mkdir(this.profilesDir, true);
       } catch (error) {
         if (!(await this.exists(this.profilesDir))) {
-          throw new Error('创建配置目录失败: ' + (error as Error).message);
+          throw new Error(I18n.t('profile_repo_mkdir_failed', (error as Error).message));
         }
       }
     }
@@ -468,7 +519,7 @@ export class ProfileRepository {
     } catch (error) {
       console.error('[ProfileRepository] 保存配置索引失败: ' + (error as Error).message);
       await this.removeQuietly(this.tempIndexPath);
-      throw new Error('保存配置索引失败，请重试');
+      throw new Error(I18n.t('profile_repo_index_save_failed'));
     }
   }
 
@@ -483,7 +534,7 @@ export class ProfileRepository {
         await fileIo.fsync(file.fd);
       }
     } catch (error) {
-      throw new Error('写入配置失败: ' + (error as Error).message);
+      throw new Error(I18n.t('profile_repo_write_failed', (error as Error).message));
     } finally {
       if (file) {
         await this.closeFile(file);
@@ -560,7 +611,7 @@ export class ProfileRepository {
       profiles.push({
         uid: item.uid,
         type: ProfileType.Local,
-        name: `恢复的配置 ${i + 1}`,
+        name: I18n.t('profile_repo_recovered_name', i + 1),
         file: item.file,
         updated: 0
       });
@@ -607,23 +658,24 @@ export class ProfileRepository {
   /** 名称只取可信、无凭据的主机标识，绝不用整条 URL 或可能含路径的字符串。 */
   private nameFromUrl(url: string): string {
     const info = inspectSubscriptionUrl(url, true);
-    return info.host.length > 0 ? info.host : '远程配置';
+    return info.host.length > 0 ? info.host : I18n.t('profile_repo_remote_default');
   }
 
   private nameFromShareLinks(result: ShareLinkResult): string {
     if (result.count === 1 && result.firstName.length > 0) {
       return result.firstName;
     }
-    return result.firstName.length > 0 ? `${result.firstName} 等 ${result.count} 个节点` : '分享链接配置';
+    return result.firstName.length > 0 ?
+      I18n.t('profile_repo_share_multi', result.firstName, result.count) : I18n.t('profile_repo_share_default');
   }
 
   private nameFromUri(uri: string): string {
     const encoded = uri.substring(uri.lastIndexOf('/') + 1);
     try {
       const decoded = decodeURIComponent(encoded);
-      return decoded.length > 0 ? decoded : '本地配置';
+      return decoded.length > 0 ? decoded : I18n.t('config_type_local');
     } catch (error) {
-      return encoded.length > 0 ? encoded : '本地配置';
+      return encoded.length > 0 ? encoded : I18n.t('config_type_local');
     }
   }
 }

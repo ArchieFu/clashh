@@ -2,21 +2,26 @@
 // 转换成 mihomo 可直接加载的 YAML。
 // 解析规则对齐 mihomo 的 common/convert，保证扫同一个二维码时与 v2rayN、小火箭的结果一致。
 
-import { util } from '@kit.ArkTS';
-
-const BASE64_TABLE = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-
-/** 生成配置中的代理组名，rules 与代理页都引用它。 */
-const GROUP_NAME = '节点选择';
+import { I18n } from 'proxy_core';
+import {
+  shareGroupName,
+  JsonNode,
+  NameRegistry,
+  SHARE_SCHEMES,
+  ShareLink,
+  decodeBase64Text,
+  isTruthy,
+  parseQuery,
+  parseShareLink,
+  quote,
+  safeDecode,
+  splitAlpn,
+  toPort
+} from './ShareLinkModel';
 
 /** 分享链接不带 UA，ws 传输补一个常见浏览器 UA，行为与 mihomo 一致。 */
 const DEFAULT_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';
-
-/** 支持的分享链接协议头。 */
-const SHARE_SCHEMES: string[] = [
-  'ss', 'ssr', 'vmess', 'vless', 'trojan', 'hysteria', 'hysteria2', 'hy2', 'tuic'
-];
 
 export interface ShareLinkResult {
   /** 生成的 mihomo YAML 文本 */
@@ -51,7 +56,7 @@ export class ShareLinkConvertError extends Error {
 
 function buildConvertMessage(errors: ShareLinkError[]): string {
   if (errors.length === 0) {
-    return '没有解析出可用的节点';
+    return I18n.t('share_no_nodes');
   }
   if (errors.length === 1 && errors[0].line === 0) {
     return errors[0].reason;
@@ -60,288 +65,15 @@ function buildConvertMessage(errors: ShareLinkError[]): string {
   const parts: string[] = [];
   for (let i = 0; i < shown.length; i++) {
     const item = shown[i];
-    const scheme = item.scheme.length > 0 ? item.scheme : '未知协议';
-    parts.push(`第 ${item.line} 条（${scheme}）：${item.reason}`);
+    const scheme = item.scheme.length > 0 ? item.scheme : I18n.t('share_unknown_scheme');
+    parts.push(I18n.t('share_line_error', item.line, scheme, item.reason));
   }
-  let message = `有 ${errors.length} 条分享链接无法解析：` + parts.join('；');
+  let message = I18n.t('share_batch_errors', errors.length) +
+    parts.join(I18n.t('share_list_separator'));
   if (errors.length > shown.length) {
-    message += `；等共 ${errors.length} 条`;
+    message += I18n.t('share_list_separator') + I18n.t('share_more_errors', errors.length);
   }
   return message;
-}
-
-// ---------------------------------------------------------------------------
-// JSON 片段构造器
-// YAML 是 JSON 的超集，节点直接以 JSON 流式映射写入，可以完全绕开 YAML 转义问题。
-// ---------------------------------------------------------------------------
-
-class JsonNode {
-  private parts: string[] = [];
-  /** 节点名。写入 name 字段时自动记录，供代理组引用。 */
-  label: string = '';
-
-  /** 写入字符串字段，空值自动跳过。 */
-  str(key: string, value: string): JsonNode {
-    if (value.length > 0) {
-      if (key === 'name') {
-        this.label = value;
-      }
-      this.parts.push(`${quote(key)}:${quote(value)}`);
-    }
-    return this;
-  }
-
-  /** 写入字符串字段，允许空值。 */
-  strAlways(key: string, value: string): JsonNode {
-    this.parts.push(`${quote(key)}:${quote(value)}`);
-    return this;
-  }
-
-  num(key: string, value: number): JsonNode {
-    this.parts.push(`${quote(key)}:${value}`);
-    return this;
-  }
-
-  bool(key: string, value: boolean): JsonNode {
-    this.parts.push(`${quote(key)}:${value ? 'true' : 'false'}`);
-    return this;
-  }
-
-  /** 写入字符串数组字段，空数组自动跳过。 */
-  list(key: string, values: string[]): JsonNode {
-    if (values.length > 0) {
-      this.parts.push(`${quote(key)}:[${values.map((item: string) => quote(item)).join(',')}]`);
-    }
-    return this;
-  }
-
-  /** 写入嵌套对象字段，空对象自动跳过。 */
-  child(key: string, value: JsonNode): JsonNode {
-    if (!value.isEmpty()) {
-      this.parts.push(`${quote(key)}:${value.toText()}`);
-    }
-    return this;
-  }
-
-  isEmpty(): boolean {
-    return this.parts.length === 0;
-  }
-
-  toText(): string {
-    return `{${this.parts.join(',')}}`;
-  }
-}
-
-/** 按 JSON 规则给字符串加引号，YAML 双引号标量的转义规则与 JSON 一致。 */
-function quote(value: string): string {
-  let out = '"';
-  for (let i = 0; i < value.length; i++) {
-    const ch = value.charAt(i);
-    const code = value.charCodeAt(i);
-    if (ch === '"') {
-      out += '\\"';
-    } else if (ch === '\\') {
-      out += '\\\\';
-    } else if (code < 0x20) {
-      out += '\\u' + code.toString(16).padStart(4, '0');
-    } else {
-      out += ch;
-    }
-  }
-  return out + '"';
-}
-
-// ---------------------------------------------------------------------------
-// base64 / 百分号编码
-// ---------------------------------------------------------------------------
-
-/** 解码 base64（同时兼容标准与 URL-safe 字母表、有无补位），失败返回 undefined。 */
-function base64ToBytes(input: string): Uint8Array | undefined {
-  const cleaned = input.replace(/[\r\n\t ]/g, '').replace(/-/g, '+').replace(/_/g, '/')
-    .replace(/=+$/, '');
-  if (cleaned.length === 0 || cleaned.length % 4 === 1) {
-    return undefined;
-  }
-  const bytes: number[] = [];
-  let buffer = 0;
-  let bits = 0;
-  for (let i = 0; i < cleaned.length; i++) {
-    const index = BASE64_TABLE.indexOf(cleaned.charAt(i));
-    if (index < 0) {
-      return undefined;
-    }
-    buffer = (buffer << 6) | index;
-    bits += 6;
-    if (bits >= 8) {
-      bits -= 8;
-      bytes.push((buffer >> bits) & 0xff);
-    }
-  }
-  return new Uint8Array(bytes);
-}
-
-/** 解码 base64 文本，失败返回 undefined。 */
-export function decodeBase64Text(input: string): string | undefined {
-  const bytes = base64ToBytes(input);
-  if (!bytes) {
-    return undefined;
-  }
-  try {
-    return util.TextDecoder.create('utf-8').decodeToString(bytes);
-  } catch (error) {
-    return undefined;
-  }
-}
-
-/** 百分号解码，遇到非法编码时原样返回。 */
-function safeDecode(value: string): string {
-  try {
-    return decodeURIComponent(value);
-  } catch (error) {
-    return value;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 分享链接结构解析
-// ---------------------------------------------------------------------------
-
-class ShareLink {
-  scheme: string = '';
-  /** 原始 userinfo（未解码），ss 需要它做 base64 还原 */
-  rawUserInfo: string = '';
-  username: string = '';
-  password: string = '';
-  hasPassword: boolean = false;
-  host: string = '';
-  port: string = '';
-  path: string = '';
-  fragment: string = '';
-  query: Map<string, string> = new Map<string, string>();
-
-  /** 取查询参数，缺失时返回空串。 */
-  get(key: string): string {
-    return this.query.get(key) ?? '';
-  }
-}
-
-function parseQuery(raw: string): Map<string, string> {
-  const result: Map<string, string> = new Map<string, string>();
-  if (raw.length === 0) {
-    return result;
-  }
-  const pairs = raw.split('&');
-  for (let i = 0; i < pairs.length; i++) {
-    const pair = pairs[i];
-    if (pair.length === 0) {
-      continue;
-    }
-    const index = pair.indexOf('=');
-    const key = index >= 0 ? pair.substring(0, index) : pair;
-    const value = index >= 0 ? pair.substring(index + 1) : '';
-    result.set(safeDecode(key), safeDecode(value));
-  }
-  return result;
-}
-
-/** 解析 scheme://[userinfo@]host[:port][/path][?query][#fragment] */
-function parseShareLink(line: string): ShareLink | undefined {
-  const separator = line.indexOf('://');
-  if (separator <= 0) {
-    return undefined;
-  }
-  const link = new ShareLink();
-  link.scheme = line.substring(0, separator).toLowerCase();
-  let rest = line.substring(separator + 3);
-
-  const hash = rest.indexOf('#');
-  if (hash >= 0) {
-    link.fragment = safeDecode(rest.substring(hash + 1));
-    rest = rest.substring(0, hash);
-  }
-  const mark = rest.indexOf('?');
-  if (mark >= 0) {
-    link.query = parseQuery(rest.substring(mark + 1));
-    rest = rest.substring(0, mark);
-  }
-  const at = rest.lastIndexOf('@');
-  if (at >= 0) {
-    link.rawUserInfo = rest.substring(0, at);
-    rest = rest.substring(at + 1);
-    const colon = link.rawUserInfo.indexOf(':');
-    if (colon >= 0) {
-      link.username = safeDecode(link.rawUserInfo.substring(0, colon));
-      link.password = safeDecode(link.rawUserInfo.substring(colon + 1));
-      link.hasPassword = true;
-    } else {
-      link.username = safeDecode(link.rawUserInfo);
-    }
-  }
-  const slash = rest.indexOf('/');
-  if (slash >= 0) {
-    link.path = rest.substring(slash);
-    rest = rest.substring(0, slash);
-  }
-  if (rest.startsWith('[')) {
-    // IPv6 字面量：[::1]:443
-    const close = rest.indexOf(']');
-    if (close < 0) {
-      return undefined;
-    }
-    link.host = rest.substring(1, close);
-    const tail = rest.substring(close + 1);
-    if (tail.startsWith(':')) {
-      link.port = tail.substring(1);
-    }
-  } else {
-    const colon = rest.lastIndexOf(':');
-    if (colon >= 0) {
-      link.host = rest.substring(0, colon);
-      link.port = rest.substring(colon + 1);
-    } else {
-      link.host = rest;
-    }
-  }
-  return link;
-}
-
-// ---------------------------------------------------------------------------
-// 工具
-// ---------------------------------------------------------------------------
-
-function toPort(value: string): number {
-  const port = Number.parseInt(value, 10);
-  return Number.isNaN(port) ? 0 : port;
-}
-
-function splitAlpn(value: string): string[] {
-  if (value.length === 0) {
-    return [];
-  }
-  return value.split(',').map((item: string) => item.trim())
-    .filter((item: string) => item.length > 0);
-}
-
-function isTruthy(value: string): boolean {
-  const normalized = value.toLowerCase();
-  return normalized === '1' || normalized === 'true';
-}
-
-/** 与 mihomo uniqueName 一致：重名时追加 -01、-02。 */
-class NameRegistry {
-  private used: Map<string, number> = new Map<string, number>();
-
-  unique(name: string, fallback: string): string {
-    const base = name.trim().length > 0 ? name.trim() : fallback;
-    const index = this.used.get(base);
-    if (index === undefined) {
-      this.used.set(base, 0);
-      return base;
-    }
-    const next = index + 1;
-    this.used.set(base, next);
-    return `${base}-${next < 10 ? '0' : ''}${next}`;
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -787,23 +519,23 @@ function parseSsr(body: string, names: NameRegistry): JsonNode | undefined {
 function describePortProblem(portText: string): string {
   const value = portText.trim();
   if (!/^[0-9]+$/.test(value)) {
-    return '端口无效（必须是 1-65535 之间的数字）';
+    return I18n.t('share_invalid_port');
   }
   const port = Number.parseInt(value, 10);
   if (port < 1 || port > 65535) {
-    return '端口无效（必须是 1-65535 之间的数字）';
+    return I18n.t('share_invalid_port');
   }
   return '';
 }
 
 function describeHostProblem(host: string, field: string): string {
   if (host.trim().length === 0) {
-    return `缺少主机地址（${field}）`;
+    return I18n.t('share_missing_host', field);
   }
   for (let i = 0; i < host.length; i++) {
     const ch = host.charAt(i);
     if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') {
-      return `主机地址包含空白字符（${field}）`;
+      return I18n.t('share_host_whitespace', field);
     }
   }
   return '';
@@ -813,7 +545,7 @@ function describeHostProblem(host: string, field: string): string {
 function describeUrlFormProblem(line: string, scheme: string): string {
   const link = parseShareLink(line);
   if (link === undefined) {
-    return '链接格式错误（IPv6 地址缺少右方括号 ]）';
+    return I18n.t('share_bad_ipv6');
   }
   const hostProblem = describeHostProblem(link.host, 'host');
   if (hostProblem.length > 0) {
@@ -821,20 +553,20 @@ function describeUrlFormProblem(line: string, scheme: string): string {
   }
   const portOptional = scheme === 'hysteria2' || scheme === 'hy2';
   if (link.port.length === 0) {
-    return portOptional ? '' : '缺少端口（port）';
+    return portOptional ? '' : I18n.t('share_missing_port');
   }
   const portProblem = describePortProblem(link.port);
   if (portProblem.length > 0) {
     return portProblem;
   }
   if (scheme === 'vless' && link.username.length === 0) {
-    return '缺少用户 ID（uuid）';
+    return I18n.t('share_missing_uuid');
   }
   if (scheme === 'trojan' && link.username.length === 0) {
-    return '缺少密码（password）';
+    return I18n.t('share_missing_password');
   }
   if (scheme === 'tuic' && link.username.length === 0) {
-    return '缺少认证信息（uuid/token）';
+    return I18n.t('share_missing_auth');
   }
   return '';
 }
@@ -847,7 +579,7 @@ function describeVmessProblem(body: string): string {
     try {
       values = JSON.parse(decoded) as VmessJson;
     } catch (error) {
-      return 'vmess 链接内容不是有效的 JSON';
+      return I18n.t('share_vmess_bad_json');
     }
     const serverProblem = describeHostProblem(textOf(values.add), 'add');
     if (serverProblem.length > 0) {
@@ -855,14 +587,14 @@ function describeVmessProblem(body: string): string {
     }
     const portText = textOf(values.port).trim();
     if (portText.length === 0) {
-      return '缺少端口（port）';
+      return I18n.t('share_missing_port');
     }
     const portProblem = describePortProblem(portText);
     if (portProblem.length > 0) {
       return portProblem;
     }
     if (textOf(values.id).trim().length === 0) {
-      return '缺少用户 ID（id）';
+      return I18n.t('share_missing_id');
     }
     return '';
   }
@@ -872,13 +604,13 @@ function describeVmessProblem(body: string): string {
 function describeSsrProblem(body: string): string {
   const decoded = decodeBase64Text(body);
   if (decoded === undefined) {
-    return 'ssr 链接的主体不是有效的 Base64';
+    return I18n.t('share_ssr_bad_base64');
   }
   const cut = decoded.indexOf('/?');
   const head = cut >= 0 ? decoded.substring(0, cut) : decoded;
   const fields = head.split(':');
   if (fields.length !== 6) {
-    return 'ssr 链接字段不完整（应为 主机:端口:协议:加密:混淆:密码）';
+    return I18n.t('share_ssr_incomplete');
   }
   const hostProblem = describeHostProblem(fields[0], 'host');
   if (hostProblem.length > 0) {
@@ -889,7 +621,7 @@ function describeSsrProblem(body: string): string {
     return portProblem;
   }
   if (fields[3].trim().length === 0) {
-    return 'ssr 链接缺少加密方式';
+    return I18n.t('share_ssr_missing_cipher');
   }
   return '';
 }
@@ -897,24 +629,24 @@ function describeSsrProblem(body: string): string {
 function describeShadowsocksProblem(line: string): string {
   const link = parseShareLink(line);
   if (link === undefined) {
-    return '链接格式错误（IPv6 地址缺少右方括号 ]）';
+    return I18n.t('share_bad_ipv6');
   }
   if (link.port.length === 0) {
     // ss://base64(method:password@host:port) 旧格式，需要先解码再检查。
     const decoded = decodeBase64Text(link.host + link.path);
     if (decoded === undefined) {
-      return 'ss 链接的 Base64 主体无法解码';
+      return I18n.t('share_ss_bad_base64');
     }
     const reparsed = parseShareLink('ss://' + decoded);
     if (reparsed === undefined) {
-      return 'ss 链接缺少主机地址或端口';
+      return I18n.t('share_ss_missing_host_port');
     }
     const hostProblem = describeHostProblem(reparsed.host, 'host');
     if (hostProblem.length > 0) {
       return hostProblem;
     }
     if (reparsed.port.length === 0) {
-      return 'ss 链接缺少端口（port）';
+      return I18n.t('share_ss_missing_port');
     }
     return describePortProblem(reparsed.port);
   }
@@ -930,13 +662,13 @@ function describeShadowsocksProblem(line: string): string {
     // SIP002：userinfo 是 base64(method:password)。
     const decoded = decodeBase64Text(link.rawUserInfo);
     if (decoded === undefined) {
-      return 'ss 链接的用户信息不是有效的 Base64';
+      return I18n.t('share_ss_bad_userinfo');
     }
     if (decoded.indexOf(':') < 0) {
-      return 'ss 链接缺少加密方式或密码';
+      return I18n.t('share_ss_missing_cipher_password');
     }
   } else if (link.username.trim().length === 0) {
-    return 'ss 链接缺少加密方式';
+    return I18n.t('share_ss_missing_cipher');
   }
   return '';
 }
@@ -993,7 +725,7 @@ function hasShareScheme(text: string): boolean {
 export function convertShareLinks(raw: string): ShareLinkResult {
   let text = raw.trim();
   if (text.length === 0) {
-    throw new ShareLinkConvertError([{ line: 0, scheme: '', reason: '没有可解析的分享链接' }]);
+    throw new ShareLinkConvertError([{ line: 0, scheme: '', reason: I18n.t('share_empty_input') }]);
   }
   if (!hasShareScheme(text)) {
     const decoded = decodeBase64Text(text);
@@ -1014,12 +746,12 @@ export function convertShareLinks(raw: string): ShareLinkResult {
     }
     const separator = line.indexOf('://');
     if (separator <= 0) {
-      errors.push({ line: i + 1, scheme: '', reason: '不是有效的分享链接（缺少 "://" 前缀）' });
+      errors.push({ line: i + 1, scheme: '', reason: I18n.t('share_missing_scheme') });
       continue;
     }
     const scheme = line.substring(0, separator).toLowerCase();
     if (SHARE_SCHEMES.indexOf(scheme) < 0) {
-      errors.push({ line: i + 1, scheme: scheme, reason: `不支持的分享协议：${scheme}` });
+      errors.push({ line: i + 1, scheme: scheme, reason: I18n.t('share_unsupported_scheme', scheme) });
       continue;
     }
     const problem = diagnoseShareLink(line, scheme);
@@ -1029,7 +761,7 @@ export function convertShareLinks(raw: string): ShareLinkResult {
     }
     const node = parseLine(line, names);
     if (node === undefined) {
-      errors.push({ line: i + 1, scheme: scheme, reason: '链接格式无法识别，缺少必要的节点字段' });
+      errors.push({ line: i + 1, scheme: scheme, reason: I18n.t('share_unrecognized_link') });
       continue;
     }
     nodes.push(node);
@@ -1039,7 +771,7 @@ export function convertShareLinks(raw: string): ShareLinkResult {
     throw new ShareLinkConvertError(errors);
   }
   if (nodes.length === 0) {
-    throw new ShareLinkConvertError([{ line: 0, scheme: '', reason: '没有解析出可用的节点' }]);
+    throw new ShareLinkConvertError([{ line: 0, scheme: '', reason: I18n.t('share_no_nodes') }]);
   }
 
   for (let i = 0; i < nodes.length; i++) {
@@ -1047,7 +779,8 @@ export function convertShareLinks(raw: string): ShareLinkResult {
   }
 
   const group = new JsonNode();
-  group.str('name', GROUP_NAME);
+  const groupName = shareGroupName();
+  group.str('name', groupName);
   group.str('type', 'select');
   group.list('proxies', nodeNames.concat(['DIRECT']));
 
@@ -1117,7 +850,7 @@ function parseLine(line: string, names: NameRegistry): JsonNode | undefined {
 
 function buildYaml(nodes: JsonNode[], group: JsonNode): string {
   const lines: string[] = [];
-  lines.push('# 由 ClashH 从分享链接生成');
+  lines.push(I18n.t('share_generated_comment'));
   lines.push('mixed-port: 7890');
   lines.push('allow-lan: false');
   lines.push('mode: rule');
@@ -1143,7 +876,7 @@ function buildYaml(nodes: JsonNode[], group: JsonNode): string {
   lines.push('  - "DOMAIN-SUFFIX,cn,DIRECT"');
   lines.push('  - "GEOSITE,cn,DIRECT"');
   lines.push('  - "GEOIP,CN,DIRECT"');
-  lines.push(`  - ${quote('MATCH,' + GROUP_NAME)}`);
+  lines.push(`  - ${quote('MATCH,' + shareGroupName())}`);
   lines.push('');
   return lines.join('\n');
 }

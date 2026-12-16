@@ -275,6 +275,1698 @@
     {
       "name": "home_proxy_retry",
       "value": "重新加载"
+    },
+    {
+      "name": "about_author",
+      "value": "作者"
+    },
+    {
+      "name": "about_core",
+      "value": "内核"
+    },
+    {
+      "name": "about_disclaimer",
+      "value": "仅供学习研究使用，请勿用于非法用途。"
+    },
+    {
+      "name": "about_license",
+      "value": "开源"
+    },
+    {
+      "name": "about_project",
+      "value": "项目"
+    },
+    {
+      "name": "about_stack",
+      "value": "技术栈"
+    },
+    {
+      "name": "about_title",
+      "value": "关于"
+    },
+    {
+      "name": "app_attribution_unavailable_reason",
+      "value": "当前设备/内核未提供可复现的 App 归因（TUN 下无特权进程映射）；归因未知，不按域名或主机名猜测 App。"
+    },
+    {
+      "name": "common_cancel",
+      "value": "取消"
+    },
+    {
+      "name": "common_close",
+      "value": "关闭"
+    },
+    {
+      "name": "common_confirm",
+      "value": "确定"
+    },
+    {
+      "name": "common_refresh",
+      "value": "刷新"
+    },
+    {
+      "name": "common_save",
+      "value": "保存"
+    },
+    {
+      "name": "common_try_again",
+      "value": "请重试"
+    },
+    {
+      "name": "common_unknown",
+      "value": "未知"
+    },
+    {
+      "name": "config_activation_failed_title",
+      "value": "启用失败"
+    },
+    {
+      "name": "config_activation_failed_toast",
+      "value": "启用失败: %s"
+    },
+    {
+      "name": "config_activation_kept_previous",
+      "value": "已保留原配置。"
+    },
+    {
+      "name": "config_activation_saved",
+      "value": "配置已保存，可稍后在列表中重试启用。"
+    },
+    {
+      "name": "config_camera_required",
+      "value": "需要相机权限才能扫码"
+    },
+    {
+      "name": "config_current",
+      "value": "当前"
+    },
+    {
+      "name": "config_delete",
+      "value": "删除"
+    },
+    {
+      "name": "config_delete_confirm",
+      "value": "删除 %s?"
+    },
+    {
+      "name": "config_delete_failed",
+      "value": "删除失败: %s"
+    },
+    {
+      "name": "config_deleted",
+      "value": "已删除"
+    },
+    {
+      "name": "config_detail_file",
+      "value": "文件"
+    },
+    {
+      "name": "config_detail_name",
+      "value": "名称"
+    },
+    {
+      "name": "config_detail_title",
+      "value": "配置详情"
+    },
+    {
+      "name": "config_detail_type",
+      "value": "类型"
+    },
+    {
+      "name": "config_detail_updated",
+      "value": "更新时间"
+    },
+    {
+      "name": "config_edit_cancelled",
+      "value": "已取消修改"
+    },
+    {
+      "name": "config_enable",
+      "value": "启用"
+    },
+    {
+      "name": "config_enabled",
+      "value": "已启用"
+    },
+    {
+      "name": "config_enter_link",
+      "value": "请输入或扫码获取链接"
+    },
+    {
+      "name": "config_got_it",
+      "value": "知道了"
+    },
+    {
+      "name": "config_http_risk_import",
+      "value": "该订阅地址使用 http 明文传输，订阅凭据可能被窃听。仍要继续吗？"
+    },
+    {
+      "name": "config_http_risk_update",
+      "value": "该订阅地址使用 http 明文传输，订阅凭据可能被窃听。仍要继续更新吗？"
+    },
+    {
+      "name": "config_import",
+      "value": "导入"
+    },
+    {
+      "name": "config_import_cancelled",
+      "value": "已取消导入"
+    },
+    {
+      "name": "config_import_enabled",
+      "value": "已导入并启用: %s"
+    },
+    {
+      "name": "config_import_failed_title",
+      "value": "导入失败"
+    },
+    {
+      "name": "config_import_failed_toast",
+      "value": "导入失败: %s"
+    },
+    {
+      "name": "config_import_file",
+      "value": "从文件导入"
+    },
+    {
+      "name": "config_import_share_errors",
+      "value": "有 %d 条分享链接无法解析：\n"
+    },
+    {
+      "name": "config_line_prefix",
+      "value": "第 %d 条（%s）："
+    },
+    {
+      "name": "config_link_placeholder",
+      "value": "订阅地址或节点分享链接"
+    },
+    {
+      "name": "config_load_failed_title",
+      "value": "配置加载失败"
+    },
+    {
+      "name": "config_metadata_saved",
+      "value": "配置详情已保存"
+    },
+    {
+      "name": "config_name_placeholder",
+      "value": "配置名称"
+    },
+    {
+      "name": "config_note",
+      "value": "备注"
+    },
+    {
+      "name": "config_optional",
+      "value": "可选"
+    },
+    {
+      "name": "config_save_failed",
+      "value": "保存失败: %s"
+    },
+    {
+      "name": "config_saving",
+      "value": "保存中…"
+    },
+    {
+      "name": "config_scan_failed",
+      "value": "扫码失败: %s"
+    },
+    {
+      "name": "config_scan_invalid",
+      "value": "未识别到有效的订阅或节点链接"
+    },
+    {
+      "name": "config_scan_qr",
+      "value": "扫描二维码"
+    },
+    {
+      "name": "config_scan_recognized",
+      "value": "已识别，点击“导入”完成添加"
+    },
+    {
+      "name": "config_scan_unsupported",
+      "value": "当前设备不支持系统扫码服务"
+    },
+    {
+      "name": "config_stop_vpn_failed",
+      "value": "停止 VPN 失败，未删除: %s"
+    },
+    {
+      "name": "config_subscription_url",
+      "value": "订阅地址"
+    },
+    {
+      "name": "config_type_local",
+      "value": "本地配置"
+    },
+    {
+      "name": "config_type_remote",
+      "value": "远程订阅"
+    },
+    {
+      "name": "config_unknown_error",
+      "value": "未知错误"
+    },
+    {
+      "name": "config_unknown_scheme",
+      "value": "未知协议"
+    },
+    {
+      "name": "config_unrecognized_link",
+      "value": "无法识别：请填写订阅地址或节点分享链接"
+    },
+    {
+      "name": "config_update",
+      "value": "更新"
+    },
+    {
+      "name": "config_update_cancelled",
+      "value": "已取消更新"
+    },
+    {
+      "name": "config_update_failed",
+      "value": "更新失败: %s"
+    },
+    {
+      "name": "config_updated",
+      "value": "已更新"
+    },
+    {
+      "name": "config_updated_reload_failed",
+      "value": "订阅已更新，但重新加载失败: %s"
+    },
+    {
+      "name": "config_url_hint",
+      "value": "修改地址后，可在配置列表点击“更新”重新下载订阅。"
+    },
+    {
+      "name": "config_vpn_not_confirmed",
+      "value": "VPN 尚未确认断开，暂不删除当前配置"
+    },
+    {
+      "name": "connections_active_header",
+      "value": "活跃连接 · %d"
+    },
+    {
+      "name": "connections_active_header_stale",
+      "value": "活跃连接 · %d · 上次结果"
+    },
+    {
+      "name": "connections_bad_format",
+      "value": "连接列表格式无法解析"
+    },
+    {
+      "name": "connections_bad_format_generic",
+      "value": "连接列表格式异常"
+    },
+    {
+      "name": "connections_close_all",
+      "value": "关闭全部"
+    },
+    {
+      "name": "connections_close_all_failed",
+      "value": "关闭全部连接失败: %s"
+    },
+    {
+      "name": "connections_close_one",
+      "value": "关闭此连接"
+    },
+    {
+      "name": "connections_close_one_failed",
+      "value": "关闭连接失败: %s"
+    },
+    {
+      "name": "connections_closed_all",
+      "value": "已关闭全部连接"
+    },
+    {
+      "name": "connections_closed_one",
+      "value": "已关闭该连接"
+    },
+    {
+      "name": "connections_collapse",
+      "value": "收起"
+    },
+    {
+      "name": "connections_detail_match",
+      "value": "匹配值"
+    },
+    {
+      "name": "connections_detail_port",
+      "value": "目标端口"
+    },
+    {
+      "name": "connections_detail_process",
+      "value": "进程"
+    },
+    {
+      "name": "connections_detail_rule",
+      "value": "规则"
+    },
+    {
+      "name": "connections_detail_type",
+      "value": "类型"
+    },
+    {
+      "name": "connections_details",
+      "value": "详情"
+    },
+    {
+      "name": "connections_empty_core_down",
+      "value": "内核未连接，无法读取连接列表"
+    },
+    {
+      "name": "connections_empty_load_failed",
+      "value": "连接列表读取失败，可点击“刷新”重试"
+    },
+    {
+      "name": "connections_empty_none",
+      "value": "暂无活跃连接"
+    },
+    {
+      "name": "connections_missing_list",
+      "value": "连接列表格式异常：缺少 connections"
+    },
+    {
+      "name": "connections_no_response",
+      "value": "内核未返回连接列表"
+    },
+    {
+      "name": "connections_not_object",
+      "value": "连接列表格式异常：不是对象"
+    },
+    {
+      "name": "connections_recent_failure",
+      "value": "最近失败 · %s"
+    },
+    {
+      "name": "connections_refresh_failed",
+      "value": "连接列表刷新失败: %s"
+    },
+    {
+      "name": "connections_stale_banner",
+      "value": "刷新失败，以下为上次结果%s，正在自动重试"
+    },
+    {
+      "name": "connections_title",
+      "value": "连接详情"
+    },
+    {
+      "name": "core_geo_init_failed",
+      "value": "初始化 %s 失败: %s"
+    },
+    {
+      "name": "core_init_failed",
+      "value": "mihomo 内核初始化失败"
+    },
+    {
+      "name": "core_listener_mixed_unavailable",
+      "value": "mixed 端口 %d 未监听"
+    },
+    {
+      "name": "core_listener_no_config",
+      "value": "配置尚未加载"
+    },
+    {
+      "name": "core_listener_status_serialize_failed",
+      "value": "监听器状态序列化失败"
+    },
+    {
+      "name": "core_listener_status_unparseable",
+      "value": "内核返回了无法解析的监听器状态"
+    },
+    {
+      "name": "core_not_connected",
+      "value": "内核未连接"
+    },
+    {
+      "name": "core_preview_timeout",
+      "value": "启动内核预览超时"
+    },
+    {
+      "name": "core_service_not_ready",
+      "value": "内核服务尚未就绪"
+    },
+    {
+      "name": "core_start_failed",
+      "value": "内核返回启动失败"
+    },
+    {
+      "name": "core_version_unknown",
+      "value": "mihomo（版本未确认）"
+    },
+    {
+      "name": "diag_check_connection_list",
+      "value": "连接列表"
+    },
+    {
+      "name": "diag_check_connections",
+      "value": "活跃连接"
+    },
+    {
+      "name": "diag_check_core",
+      "value": "内核连接"
+    },
+    {
+      "name": "diag_check_tunnel",
+      "value": "隧道运行"
+    },
+    {
+      "name": "diag_check_vpn_interface",
+      "value": "系统 VPN 网卡"
+    },
+    {
+      "name": "diag_checking",
+      "value": "检查中…"
+    },
+    {
+      "name": "diag_connections_summary",
+      "value": "%d 条 · 上行 %s / 下行 %s"
+    },
+    {
+      "name": "diag_copy_failed",
+      "value": "复制失败: %s"
+    },
+    {
+      "name": "diag_core_connected",
+      "value": "LocalSocket 已连接"
+    },
+    {
+      "name": "diag_hint",
+      "value": "点“运行检查”核对 VPN 网卡、内核与隧道状态；检查只读，不改变连接。"
+    },
+    {
+      "name": "diag_last_success",
+      "value": "（最近成功 %s）"
+    },
+    {
+      "name": "diag_query_error",
+      "value": "查询异常: %s"
+    },
+    {
+      "name": "diag_query_failed",
+      "value": "查询失败: %s"
+    },
+    {
+      "name": "diag_report_app_version",
+      "value": "应用版本：v0.2.0"
+    },
+    {
+      "name": "diag_report_check",
+      "value": "检查·%s：%s"
+    },
+    {
+      "name": "diag_report_connection_list_stale",
+      "value": "连接列表：上次结果（刷新失败，可能不是实时）"
+    },
+    {
+      "name": "diag_report_connections",
+      "value": "活跃连接：%d 条（上行 %s / 下行 %s）"
+    },
+    {
+      "name": "diag_report_core_connected",
+      "value": "已连接"
+    },
+    {
+      "name": "diag_report_core_connection",
+      "value": "内核连接：%s"
+    },
+    {
+      "name": "diag_report_core_disconnected",
+      "value": "未连接"
+    },
+    {
+      "name": "diag_report_core_version",
+      "value": "内核版本：%s"
+    },
+    {
+      "name": "diag_report_last_error",
+      "value": "最近错误：%s"
+    },
+    {
+      "name": "diag_report_none",
+      "value": "无"
+    },
+    {
+      "name": "diag_report_query_failed",
+      "value": "查询失败"
+    },
+    {
+      "name": "diag_report_time",
+      "value": "时间：%s"
+    },
+    {
+      "name": "diag_report_title",
+      "value": "ClashH 诊断（已脱敏，不含节点地址与订阅信息）"
+    },
+    {
+      "name": "diag_report_vpn_interface",
+      "value": "系统 VPN 网卡：%s"
+    },
+    {
+      "name": "diag_report_vpn_registered",
+      "value": "已登记"
+    },
+    {
+      "name": "diag_report_vpn_unregistered",
+      "value": "未登记"
+    },
+    {
+      "name": "diag_stale_previous",
+      "value": "上次结果（刷新失败，可能不是实时）"
+    },
+    {
+      "name": "diag_tunnel_running",
+      "value": "隧道运行中"
+    },
+    {
+      "name": "diag_tunnel_stopped",
+      "value": "隧道已停止"
+    },
+    {
+      "name": "diag_tunnel_unavailable",
+      "value": "内核未连接，无法查询"
+    },
+    {
+      "name": "diag_vpn_query_failed",
+      "value": "系统查询失败，状态未知"
+    },
+    {
+      "name": "diag_vpn_registered",
+      "value": "系统已登记本应用 VPN 网卡"
+    },
+    {
+      "name": "diag_vpn_unregistered",
+      "value": "系统未登记本应用 VPN 网卡"
+    },
+    {
+      "name": "home_connect_failed",
+      "value": "连接失败：%s"
+    },
+    {
+      "name": "home_connected",
+      "value": "已连接"
+    },
+    {
+      "name": "home_disconnected",
+      "value": "未连接"
+    },
+    {
+      "name": "live_notice_text",
+      "value": "后台运行中"
+    },
+    {
+      "name": "live_notice_title",
+      "value": "ClashH 代理已连接"
+    },
+    {
+      "name": "logs_clear",
+      "value": "清空日志"
+    },
+    {
+      "name": "logs_core_unavailable",
+      "value": "内核未连接"
+    },
+    {
+      "name": "logs_count",
+      "value": "共 %d 条日志"
+    },
+    {
+      "name": "logs_empty",
+      "value": "暂无日志"
+    },
+    {
+      "name": "logs_off",
+      "value": "关"
+    },
+    {
+      "name": "logs_on",
+      "value": "开"
+    },
+    {
+      "name": "logs_title",
+      "value": "日志"
+    },
+    {
+      "name": "profile_content_empty",
+      "value": "配置内容为空"
+    },
+    {
+      "name": "profile_content_invalid_yaml",
+      "value": "不是合法的 YAML 文本"
+    },
+    {
+      "name": "profile_content_no_proxies",
+      "value": "配置中没有可用的 proxies 或 proxy-providers（可能只有注释或空壳内容）"
+    },
+    {
+      "name": "profile_content_providers_mapping",
+      "value": "proxy-providers 必须是 YAML 映射"
+    },
+    {
+      "name": "profile_content_proxies_list",
+      "value": "proxies 必须是 YAML 列表"
+    },
+    {
+      "name": "profile_content_top_mapping",
+      "value": "配置顶层必须是 \"键: 值\" 映射结构"
+    },
+    {
+      "name": "profile_deleted_label",
+      "value": "已删除配置"
+    },
+    {
+      "name": "profile_download_too_large",
+      "value": "配置文件超过 %s MB 限制"
+    },
+    {
+      "name": "profile_index_corrupted_unrecoverable",
+      "value": "配置索引损坏（%s），且没有可恢复的配置文件"
+    },
+    {
+      "name": "profile_index_invalid_json",
+      "value": "配置索引不是合法的 JSON"
+    },
+    {
+      "name": "profile_index_item_duplicate_uid",
+      "value": "配置索引第 %d 项 uid 重复"
+    },
+    {
+      "name": "profile_index_item_invalid",
+      "value": "配置索引第 %d 项格式错误"
+    },
+    {
+      "name": "profile_index_item_missing_name",
+      "value": "配置索引第 %d 项缺少名称"
+    },
+    {
+      "name": "profile_index_item_missing_uid",
+      "value": "配置索引第 %d 项缺少 uid"
+    },
+    {
+      "name": "profile_index_missing",
+      "value": "配置索引不存在或为空"
+    },
+    {
+      "name": "profile_index_missing_profiles",
+      "value": "配置索引缺少 profiles 列表"
+    },
+    {
+      "name": "profile_index_none_imported",
+      "value": "尚未导入配置"
+    },
+    {
+      "name": "profile_index_rebuilt",
+      "value": "配置索引损坏（%s）且备份不可用，已从 %d 个配置文件重建索引"
+    },
+    {
+      "name": "profile_index_recovered_backup",
+      "value": "配置索引损坏（%s），已从备份 index.json.bak 恢复"
+    },
+    {
+      "name": "profile_index_too_many",
+      "value": "配置索引条目数量异常"
+    },
+    {
+      "name": "profile_index_top_object",
+      "value": "配置索引顶层必须是对象"
+    },
+    {
+      "name": "profile_monthly_gap_text",
+      "value": "跨月边界有 %s 无法归属到单个月份，未计入本月"
+    },
+    {
+      "name": "profile_read_failed",
+      "value": "读取配置文件失败: %s"
+    },
+    {
+      "name": "profile_repo_desc_too_long",
+      "value": "备注不能超过 500 个字符"
+    },
+    {
+      "name": "profile_repo_download_failed",
+      "value": "下载配置失败: %s"
+    },
+    {
+      "name": "profile_repo_http_status",
+      "value": "服务器返回 HTTP %s"
+    },
+    {
+      "name": "profile_repo_index_save_failed",
+      "value": "保存配置索引失败，请重试"
+    },
+    {
+      "name": "profile_repo_invalid_yaml",
+      "value": "文件不是有效的 Clash/Mihomo YAML 配置：%s"
+    },
+    {
+      "name": "profile_repo_local_no_update",
+      "value": "本地配置不支持在线更新"
+    },
+    {
+      "name": "profile_repo_mkdir_failed",
+      "value": "创建配置目录失败: %s"
+    },
+    {
+      "name": "profile_repo_name_empty",
+      "value": "配置名称不能为空"
+    },
+    {
+      "name": "profile_repo_name_too_long",
+      "value": "配置名称不能超过 80 个字符"
+    },
+    {
+      "name": "profile_repo_network_failed",
+      "value": "网络请求失败，请检查网络或订阅地址"
+    },
+    {
+      "name": "profile_repo_not_found",
+      "value": "配置不存在"
+    },
+    {
+      "name": "profile_repo_read_failed",
+      "value": "读取配置文件失败: %s"
+    },
+    {
+      "name": "profile_repo_recovered_name",
+      "value": "恢复的配置 %d"
+    },
+    {
+      "name": "profile_repo_redirect_blocked",
+      "value": "订阅地址返回重定向，已禁止跟随；请填写最终地址"
+    },
+    {
+      "name": "profile_repo_remote_default",
+      "value": "远程配置"
+    },
+    {
+      "name": "profile_repo_share_default",
+      "value": "分享链接配置"
+    },
+    {
+      "name": "profile_repo_share_multi",
+      "value": "%s 等 %d 个节点"
+    },
+    {
+      "name": "profile_repo_too_large",
+      "value": "配置文件不能超过 10 MB"
+    },
+    {
+      "name": "profile_repo_write_failed",
+      "value": "写入配置失败: %s"
+    },
+    {
+      "name": "profile_unavailable_label",
+      "value": "配置信息不可用"
+    },
+    {
+      "name": "profile_url_empty",
+      "value": "订阅地址不能为空"
+    },
+    {
+      "name": "profile_url_http_insecure",
+      "value": "订阅地址使用 http 明文传输，订阅凭据可能被窃听；如确认风险，请选择继续使用"
+    },
+    {
+      "name": "profile_url_https_required",
+      "value": "订阅地址必须以 https:// 开头"
+    },
+    {
+      "name": "profile_url_missing_host",
+      "value": "订阅地址缺少主机名"
+    },
+    {
+      "name": "proxy_load_failed",
+      "value": "配置加载失败：%s"
+    },
+    {
+      "name": "proxy_loading_groups",
+      "value": "正在加载配置与节点…"
+    },
+    {
+      "name": "proxy_need_profile",
+      "value": "请先在配置页导入并选择配置"
+    },
+    {
+      "name": "proxy_selected",
+      "value": "已选择：%s"
+    },
+    {
+      "name": "proxy_switch_abnormal",
+      "value": "内核返回异常"
+    },
+    {
+      "name": "proxy_switch_failed",
+      "value": "切换失败：%s"
+    },
+    {
+      "name": "proxy_switch_unconfirmed",
+      "value": "内核未确认切换结果"
+    },
+    {
+      "name": "proxy_switch_unparseable",
+      "value": "内核返回无法解析"
+    },
+    {
+      "name": "proxy_tap_delay_hint",
+      "value": "点节点右侧数字可单独测速：只测延迟，不代表节点健康"
+    },
+    {
+      "name": "requests_bad_format",
+      "value": "请求记录格式无法解析"
+    },
+    {
+      "name": "requests_clear",
+      "value": "清空记录"
+    },
+    {
+      "name": "requests_clear_core_down",
+      "value": "内核未连接，无法清空"
+    },
+    {
+      "name": "requests_clear_failed",
+      "value": "清空失败: %s"
+    },
+    {
+      "name": "requests_cleared",
+      "value": "已清空内核请求记录"
+    },
+    {
+      "name": "requests_core_cannot_load",
+      "value": "内核未连接，无法读取请求记录"
+    },
+    {
+      "name": "requests_empty",
+      "value": "暂无请求记录"
+    },
+    {
+      "name": "requests_last_success",
+      "value": "最近成功 %s"
+    },
+    {
+      "name": "requests_limit",
+      "value": "内核最多保留最近 %d 条"
+    },
+    {
+      "name": "requests_limit_stale",
+      "value": "内核最多保留最近 %d 条 · 当前显示上次结果"
+    },
+    {
+      "name": "requests_load_failed",
+      "value": "读取请求记录失败: %s"
+    },
+    {
+      "name": "requests_load_failed_retry",
+      "value": "读取失败，可点击“刷新”重试"
+    },
+    {
+      "name": "requests_load_more",
+      "value": "加载更多（已显示 %d / %d）"
+    },
+    {
+      "name": "requests_loading",
+      "value": "正在读取请求记录…"
+    },
+    {
+      "name": "requests_no_data",
+      "value": "暂无数据"
+    },
+    {
+      "name": "requests_no_response",
+      "value": "内核未返回请求记录"
+    },
+    {
+      "name": "requests_not_array",
+      "value": "请求记录格式异常：不是数组"
+    },
+    {
+      "name": "requests_previous_suffix",
+      "value": "%s（当前显示上次结果）"
+    },
+    {
+      "name": "requests_refreshing",
+      "value": "刷新中…"
+    },
+    {
+      "name": "requests_title",
+      "value": "请求记录"
+    },
+    {
+      "name": "requests_total",
+      "value": "共 %d 条"
+    },
+    {
+      "name": "resources_asn_desc",
+      "value": "自治系统号数据库"
+    },
+    {
+      "name": "resources_check_title",
+      "value": "内核资源检测"
+    },
+    {
+      "name": "resources_geoip_desc",
+      "value": "IP 地理位置数据库"
+    },
+    {
+      "name": "resources_geosite_desc",
+      "value": "域名分类数据库"
+    },
+    {
+      "name": "resources_last_checked",
+      "value": "上次检测 %s"
+    },
+    {
+      "name": "resources_managed",
+      "value": "由内核管理"
+    },
+    {
+      "name": "resources_mmdb_desc",
+      "value": "IP 库 mmdb 格式"
+    },
+    {
+      "name": "resources_not_installed",
+      "value": "未安装"
+    },
+    {
+      "name": "resources_read_failed",
+      "value": "读取失败"
+    },
+    {
+      "name": "resources_recheck",
+      "value": "重新检测"
+    },
+    {
+      "name": "resources_title",
+      "value": "资源"
+    },
+    {
+      "name": "rpc_connection_closed",
+      "value": "连接已关闭"
+    },
+    {
+      "name": "rpc_disconnected",
+      "value": "连接已断开"
+    },
+    {
+      "name": "rpc_dns_must_be_string",
+      "value": "DNS 必须是字符串"
+    },
+    {
+      "name": "rpc_frame_too_large",
+      "value": "请求帧超过 %s 字节上限"
+    },
+    {
+      "name": "rpc_framing_disconnected",
+      "value": "RPC 分帧错误，连接已断开"
+    },
+    {
+      "name": "rpc_invalid_request",
+      "value": "RPC 请求格式错误"
+    },
+    {
+      "name": "rpc_limit_exceeded",
+      "value": "RPC %s超过 %s 字节上限"
+    },
+    {
+      "name": "rpc_missing_result",
+      "value": "RPC 响应缺少 result"
+    },
+    {
+      "name": "rpc_not_connected",
+      "value": "未连接"
+    },
+    {
+      "name": "rpc_param_batch",
+      "value": "代理节点列表"
+    },
+    {
+      "name": "rpc_param_config",
+      "value": "配置内容"
+    },
+    {
+      "name": "rpc_param_connection",
+      "value": "连接 ID"
+    },
+    {
+      "name": "rpc_param_empty",
+      "value": "%s不能为空"
+    },
+    {
+      "name": "rpc_param_group",
+      "value": "代理组"
+    },
+    {
+      "name": "rpc_param_options",
+      "value": "VPN 设置"
+    },
+    {
+      "name": "rpc_param_profile",
+      "value": "配置 ID"
+    },
+    {
+      "name": "rpc_param_proxy",
+      "value": "代理节点"
+    },
+    {
+      "name": "rpc_request_timeout",
+      "value": "请求超时: %s"
+    },
+    {
+      "name": "rpc_response_too_large",
+      "value": "RPC 响应超过 %s 字节上限"
+    },
+    {
+      "name": "rpc_serialize_failed",
+      "value": "请求序列化失败: %s"
+    },
+    {
+      "name": "rpc_server_busy",
+      "value": "服务端繁忙，请稍后重试"
+    },
+    {
+      "name": "rpc_too_many_pending",
+      "value": "挂起请求过多（上限 %d），请稍后重试"
+    },
+    {
+      "name": "rpc_unsupported_method",
+      "value": "暂不支持的 RPC 方法: %s"
+    },
+    {
+      "name": "settings_about_message",
+      "value": "ClashH v0.2.0\n基于 mihomo 内核\n仅供学习研究"
+    },
+    {
+      "name": "settings_about_title",
+      "value": "关于 ClashH"
+    },
+    {
+      "name": "settings_apply_core_failed",
+      "value": "应用到内核失败: %s"
+    },
+    {
+      "name": "settings_apply_failed",
+      "value": "应用失败: %s"
+    },
+    {
+      "name": "settings_default",
+      "value": "默认"
+    },
+    {
+      "name": "settings_dns_desc",
+      "value": "DNS 服务器（多个用逗号分隔，留空使用默认）"
+    },
+    {
+      "name": "settings_dns_placeholder",
+      "value": "如 1.1.1.1, 8.8.8.8"
+    },
+    {
+      "name": "settings_dns_reset",
+      "value": "已恢复默认 DNS"
+    },
+    {
+      "name": "settings_dns_save_failed",
+      "value": "DNS 保存失败，请重试"
+    },
+    {
+      "name": "settings_dns_saved",
+      "value": "DNS 已保存"
+    },
+    {
+      "name": "settings_dns_title",
+      "value": "DNS 设置"
+    },
+    {
+      "name": "settings_domestic_connect_later",
+      "value": "%s%s，连接后生效"
+    },
+    {
+      "name": "settings_domestic_current_invalid",
+      "value": "当前模式无效"
+    },
+    {
+      "name": "settings_domestic_disabled",
+      "value": "已关闭国内直连规则"
+    },
+    {
+      "name": "settings_domestic_enabled",
+      "value": "已开启国内直连规则"
+    },
+    {
+      "name": "settings_domestic_inactive",
+      "value": "；当前全局/直连模式下不生效"
+    },
+    {
+      "name": "settings_domestic_rule_only",
+      "value": "；仅规则模式生效"
+    },
+    {
+      "name": "settings_domestic_rule_valid",
+      "value": "规则模式有效"
+    },
+    {
+      "name": "settings_follow_system",
+      "value": "跟随系统"
+    },
+    {
+      "name": "settings_item_dns",
+      "value": "DNS 设置"
+    },
+    {
+      "name": "settings_item_domestic",
+      "value": "国内直连规则"
+    },
+    {
+      "name": "settings_item_language",
+      "value": "语言"
+    },
+    {
+      "name": "settings_item_port",
+      "value": "端口设置"
+    },
+    {
+      "name": "settings_item_theme",
+      "value": "外观"
+    },
+    {
+      "name": "settings_language_saved",
+      "value": "已保存：%s"
+    },
+    {
+      "name": "settings_language_zh",
+      "value": "简体中文"
+    },
+    {
+      "name": "settings_off",
+      "value": "关闭"
+    },
+    {
+      "name": "settings_open_failed",
+      "value": "无法打开%s"
+    },
+    {
+      "name": "settings_pick_language",
+      "value": "选择语言"
+    },
+    {
+      "name": "settings_pick_theme",
+      "value": "选择外观"
+    },
+    {
+      "name": "settings_port_desc",
+      "value": "混合端口（HTTP/SOCKS5 代理端口，范围 1024-65535）"
+    },
+    {
+      "name": "settings_port_invalid",
+      "value": "端口无效（需 1024-65535）"
+    },
+    {
+      "name": "settings_port_save_failed",
+      "value": "端口保存失败，请重试"
+    },
+    {
+      "name": "settings_port_saved",
+      "value": "端口已保存：%d"
+    },
+    {
+      "name": "settings_port_title",
+      "value": "端口设置"
+    },
+    {
+      "name": "settings_theme_dark",
+      "value": "深色"
+    },
+    {
+      "name": "settings_theme_light",
+      "value": "浅色"
+    },
+    {
+      "name": "settings_theme_switched",
+      "value": "已切换：%s"
+    },
+    {
+      "name": "share_bad_ipv6",
+      "value": "链接格式错误（IPv6 地址缺少右方括号 ]）"
+    },
+    {
+      "name": "share_batch_errors",
+      "value": "有 %d 条分享链接无法解析："
+    },
+    {
+      "name": "share_empty_input",
+      "value": "没有可解析的分享链接"
+    },
+    {
+      "name": "share_generated_comment",
+      "value": "# 由 ClashH 从分享链接生成"
+    },
+    {
+      "name": "share_group_name",
+      "value": "节点选择"
+    },
+    {
+      "name": "share_host_whitespace",
+      "value": "主机地址包含空白字符（%s）"
+    },
+    {
+      "name": "share_import_desc",
+      "value": "分享链接导入 · %d 个节点"
+    },
+    {
+      "name": "share_invalid_port",
+      "value": "端口无效（必须是 1-65535 之间的数字）"
+    },
+    {
+      "name": "share_line_error",
+      "value": "第 %d 条（%s）：%s"
+    },
+    {
+      "name": "share_list_separator",
+      "value": "；"
+    },
+    {
+      "name": "share_missing_auth",
+      "value": "缺少认证信息（uuid/token）"
+    },
+    {
+      "name": "share_missing_host",
+      "value": "缺少主机地址（%s）"
+    },
+    {
+      "name": "share_missing_id",
+      "value": "缺少用户 ID（id）"
+    },
+    {
+      "name": "share_missing_password",
+      "value": "缺少密码（password）"
+    },
+    {
+      "name": "share_missing_port",
+      "value": "缺少端口（port）"
+    },
+    {
+      "name": "share_missing_scheme",
+      "value": "不是有效的分享链接（缺少 \"://\" 前缀）"
+    },
+    {
+      "name": "share_missing_uuid",
+      "value": "缺少用户 ID（uuid）"
+    },
+    {
+      "name": "share_more_errors",
+      "value": "等共 %d 条"
+    },
+    {
+      "name": "share_no_nodes",
+      "value": "没有解析出可用的节点"
+    },
+    {
+      "name": "share_ss_bad_base64",
+      "value": "ss 链接的 Base64 主体无法解码"
+    },
+    {
+      "name": "share_ss_bad_userinfo",
+      "value": "ss 链接的用户信息不是有效的 Base64"
+    },
+    {
+      "name": "share_ss_missing_cipher",
+      "value": "ss 链接缺少加密方式"
+    },
+    {
+      "name": "share_ss_missing_cipher_password",
+      "value": "ss 链接缺少加密方式或密码"
+    },
+    {
+      "name": "share_ss_missing_host_port",
+      "value": "ss 链接缺少主机地址或端口"
+    },
+    {
+      "name": "share_ss_missing_port",
+      "value": "ss 链接缺少端口（port）"
+    },
+    {
+      "name": "share_ssr_bad_base64",
+      "value": "ssr 链接的主体不是有效的 Base64"
+    },
+    {
+      "name": "share_ssr_incomplete",
+      "value": "ssr 链接字段不完整（应为 主机:端口:协议:加密:混淆:密码）"
+    },
+    {
+      "name": "share_ssr_missing_cipher",
+      "value": "ssr 链接缺少加密方式"
+    },
+    {
+      "name": "share_unknown_scheme",
+      "value": "未知协议"
+    },
+    {
+      "name": "share_unrecognized_link",
+      "value": "链接格式无法识别，缺少必要的节点字段"
+    },
+    {
+      "name": "share_unsupported_scheme",
+      "value": "不支持的分享协议：%s"
+    },
+    {
+      "name": "share_vmess_bad_json",
+      "value": "vmess 链接内容不是有效的 JSON"
+    },
+    {
+      "name": "tab_home",
+      "value": "首页"
+    },
+    {
+      "name": "tab_switch_desc",
+      "value": "切换到%s页面"
+    },
+    {
+      "name": "tools_about_desc",
+      "value": "版本与说明"
+    },
+    {
+      "name": "tools_connections_desc",
+      "value": "实时连接 · 单条详情 · 网络诊断"
+    },
+    {
+      "name": "tools_footer",
+      "value": "桌面卡片与后台通知由系统保持连接时自动维护，不在此设开关。"
+    },
+    {
+      "name": "tools_group_app",
+      "value": "应用"
+    },
+    {
+      "name": "tools_group_diagnostics",
+      "value": "诊断"
+    },
+    {
+      "name": "tools_logs_desc",
+      "value": "内核日志 · 支持脱敏显示"
+    },
+    {
+      "name": "tools_requests_desc",
+      "value": "内核记录的最近请求"
+    },
+    {
+      "name": "tools_resources_desc",
+      "value": "Geo 数据文件状态"
+    },
+    {
+      "name": "tools_settings_desc",
+      "value": "语言 · 外观 · DNS · 端口 · 国内直连"
+    },
+    {
+      "name": "traffic_core_disconnected",
+      "value": "内核未连接: %s"
+    },
+    {
+      "name": "traffic_overflow_group",
+      "value": "其他"
+    },
+    {
+      "name": "traffic_refresh_failed",
+      "value": "刷新失败: %s"
+    },
+    {
+      "name": "traffic_session_not_ready",
+      "value": "会话统计尚未就绪"
+    },
+    {
+      "name": "vpn_busy",
+      "value": "VPN 正在切换，请稍候"
+    },
+    {
+      "name": "vpn_consent_timeout",
+      "value": "系统 VPN 授权未响应，请重试"
+    },
+    {
+      "name": "vpn_drop_action",
+      "value": "点此恢复"
+    },
+    {
+      "name": "vpn_drop_reason",
+      "value": "后台被系统停止，自动恢复未成功：%s"
+    },
+    {
+      "name": "vpn_drop_title",
+      "value": "VPN 连接已中断"
+    },
+    {
+      "name": "vpn_forced_warning",
+      "value": "内核未确认停止，已强制关闭 VPN 扩展"
+    },
+    {
+      "name": "vpn_listener_start_failed",
+      "value": "内核代理监听器没有启动"
+    },
+    {
+      "name": "vpn_need_profile",
+      "value": "请先导入并选择一个配置"
+    },
+    {
+      "name": "vpn_process_protect_failed",
+      "value": "系统未能保护 VPN 扩展的出站连接（TUN-PROTECT），未连接"
+    },
+    {
+      "name": "vpn_profile_content_empty",
+      "value": "配置文件内容为空"
+    },
+    {
+      "name": "vpn_profile_invalid_yaml",
+      "value": "配置不是有效的 Clash/Mihomo YAML"
+    },
+    {
+      "name": "vpn_profile_load_failed",
+      "value": "配置加载失败: %s"
+    },
+    {
+      "name": "vpn_profile_yaml_parse_failed",
+      "value": "YAML 解析失败（配置内容已隐藏）"
+    },
+    {
+      "name": "vpn_protect_enable_failed",
+      "value": "无法启用出站保护（TUN-PROTECT）"
+    },
+    {
+      "name": "vpn_service_not_ready",
+      "value": "VPN 服务尚未就绪"
+    },
+    {
+      "name": "vpn_step_disconnect_rpc",
+      "value": "断开 RPC 连接"
+    },
+    {
+      "name": "vpn_step_failed",
+      "value": "%s失败: %s"
+    },
+    {
+      "name": "vpn_step_force_stop",
+      "value": "强制停止 VPN"
+    },
+    {
+      "name": "vpn_step_save_state",
+      "value": "保存断开状态"
+    },
+    {
+      "name": "vpn_step_stop_core",
+      "value": "停止内核"
+    },
+    {
+      "name": "vpn_step_stop_keeper",
+      "value": "停止后台任务"
+    },
+    {
+      "name": "vpn_step_timeout",
+      "value": "%s超时（%d ms）"
+    },
+    {
+      "name": "vpn_tun_attach_failed",
+      "value": "内核未能接管 VPN 隧道"
+    },
+    {
+      "name": "vpn_tun_create_error",
+      "value": "内核未能创建转发隧道（%s），未连接"
+    },
+    {
+      "name": "vpn_tun_create_failed",
+      "value": "无法创建系统 VPN 虚拟网卡"
+    },
+    {
+      "name": "vpn_tun_idle",
+      "value": "内核转发隧道未启动（TUN-IDLE），未连接"
+    },
+    {
+      "name": "vpn_tun_start_timeout",
+      "value": "内核转发隧道启动超时"
+    },
+    {
+      "name": "vpn_connection_not_initialized_fd",
+      "value": "VPN 连接未初始化，无法保护 fd=%d"
+    },
+    {
+      "name": "vpn_socket_protect_failed",
+      "value": "保护 socket 失败: %s"
+    },
+    {
+      "name": "vpn_connection_not_initialized_process",
+      "value": "VPN 连接未初始化，无法保护进程网络"
+    },
+    {
+      "name": "vpn_process_protect_error",
+      "value": "保护进程网络失败: %s"
+    },
+    {
+      "name": "core_error_invalid_params",
+      "value": "参数错误"
+    },
+    {
+      "name": "core_error_proxy_group_missing",
+      "value": "代理组不存在: %s"
+    },
+    {
+      "name": "core_error_proxy_group_not_selectable",
+      "value": "不是可切换的代理组: %s"
+    },
+    {
+      "name": "core_error_missing_switch_params",
+      "value": "缺少切换参数"
+    },
+    {
+      "name": "core_error_switch_params_too_large",
+      "value": "切换参数过大"
+    },
+    {
+      "name": "core_error_missing_config_params",
+      "value": "缺少配置参数"
+    },
+    {
+      "name": "core_error_config_params_too_large",
+      "value": "配置参数过大"
+    },
+    {
+      "name": "core_error_missing_config_id",
+      "value": "缺少配置 id"
+    },
+    {
+      "name": "core_error_invalid_config_id",
+      "value": "配置 id 无效"
+    },
+    {
+      "name": "core_error_config_not_found",
+      "value": "配置不存在"
+    },
+    {
+      "name": "core_error_missing_dns_params",
+      "value": "缺少 DNS 参数"
+    },
+    {
+      "name": "core_error_dns_list_too_long",
+      "value": "DNS 列表过长"
+    },
+    {
+      "name": "core_error_not_initialized",
+      "value": "内核尚未初始化"
+    },
+    {
+      "name": "core_error_rpc_response_too_large",
+      "value": "RPC 响应过大"
+    },
+    {
+      "name": "core_log_init_done",
+      "value": "ClashH 内核初始化完成，homeDir=%s"
+    },
+    {
+      "name": "core_log_invalid_tun_fd",
+      "value": "TUN fd 无效(%d)，拒绝启动 TUN"
+    },
+    {
+      "name": "core_log_tun_params",
+      "value": "TUN 启动参数: device=%s stack=%s dnsHijack=%s mtu=%d"
+    },
+    {
+      "name": "core_log_tun_start_failed",
+      "value": "启动 TUN 失败: %s"
+    },
+    {
+      "name": "core_log_tun_stopped_during_start",
+      "value": "TUN 启动完成时已停止，释放 fd=%d"
+    },
+    {
+      "name": "core_log_tun_started",
+      "value": "TUN 隧道已启动，fd=%d"
+    },
+    {
+      "name": "core_log_tun_stopped",
+      "value": "TUN 隧道已停止"
+    },
+    {
+      "name": "core_log_callback_registered",
+      "value": "日志回调已注册"
+    },
+    {
+      "name": "core_log_listener_mixed_unavailable",
+      "value": "[Listener] mixed 端口 %d 未监听: %s"
+    },
+    {
+      "name": "core_log_listener_started",
+      "value": "[Listener] 代理监听器已启动"
+    },
+    {
+      "name": "core_log_listener_stopped",
+      "value": "[Listener] 代理监听器已停止"
+    },
+    {
+      "name": "core_log_listener_no_config",
+      "value": "[Listener] 配置尚未加载，跳过监听器更新"
+    },
+    {
+      "name": "core_log_read_config_failed",
+      "value": "读取配置失败: %s"
+    },
+    {
+      "name": "core_log_parse_config_failed",
+      "value": "解析配置失败: %s"
+    },
+    {
+      "name": "core_log_release_callback_failed",
+      "value": "释放 NAPI 回调失败: status=%d"
+    },
+    {
+      "name": "core_log_start_tun_missing_fd",
+      "value": "startTun 缺少 fd 参数"
+    },
+    {
+      "name": "core_log_start_tun_invalid_fd",
+      "value": "startTun 收到无效 fd: %d"
+    },
+    {
+      "name": "core_log_set_state_invalid_length",
+      "value": "setState 参数长度无效: %d"
+    },
+    {
+      "name": "core_log_set_state_parse_failed",
+      "value": "setState 解析失败: %s"
+    },
+    {
+      "name": "core_log_start_log_callback_failed",
+      "value": "startLog 创建回调失败: status=%d"
+    },
+    {
+      "name": "core_log_start_ipc_invalid_path",
+      "value": "startIpc 收到无效路径"
+    },
+    {
+      "name": "core_log_start_tun_ipv4_failed",
+      "value": "startTUN 解析 IPv4 地址失败: %s"
+    },
+    {
+      "name": "core_log_start_tun_ipv6_failed",
+      "value": "startTUN 解析 IPv6 地址失败: %s"
+    },
+    {
+      "name": "core_log_start_tun_failed",
+      "value": "startTUN 启动失败: %s"
     }
   ]
 }

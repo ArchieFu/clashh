@@ -275,6 +275,1698 @@
     {
       "name": "settings_group_about",
       "value": "About"
+    },
+    {
+      "name": "about_author",
+      "value": "Author"
+    },
+    {
+      "name": "about_core",
+      "value": "Core"
+    },
+    {
+      "name": "about_disclaimer",
+      "value": "For study and research only. Do not use for illegal purposes."
+    },
+    {
+      "name": "about_license",
+      "value": "License"
+    },
+    {
+      "name": "about_project",
+      "value": "Project"
+    },
+    {
+      "name": "about_stack",
+      "value": "Tech Stack"
+    },
+    {
+      "name": "about_title",
+      "value": "About"
+    },
+    {
+      "name": "app_attribution_unavailable_reason",
+      "value": "This device/core does not provide reproducible app attribution (no privileged process mapping under TUN); attribution is unknown and apps are not guessed from domain or host name."
+    },
+    {
+      "name": "common_cancel",
+      "value": "Cancel"
+    },
+    {
+      "name": "common_close",
+      "value": "Close"
+    },
+    {
+      "name": "common_confirm",
+      "value": "Confirm"
+    },
+    {
+      "name": "common_refresh",
+      "value": "Refresh"
+    },
+    {
+      "name": "common_save",
+      "value": "Save"
+    },
+    {
+      "name": "common_try_again",
+      "value": "Please try again"
+    },
+    {
+      "name": "common_unknown",
+      "value": "Unknown"
+    },
+    {
+      "name": "config_activation_failed_title",
+      "value": "Activation failed"
+    },
+    {
+      "name": "config_activation_failed_toast",
+      "value": "Activation failed: %s"
+    },
+    {
+      "name": "config_activation_kept_previous",
+      "value": "Previous profile kept."
+    },
+    {
+      "name": "config_activation_saved",
+      "value": "Profile saved. You can try enabling it again from the list later."
+    },
+    {
+      "name": "config_camera_required",
+      "value": "Camera permission is required to scan QR codes"
+    },
+    {
+      "name": "config_current",
+      "value": "Current"
+    },
+    {
+      "name": "config_delete",
+      "value": "Delete"
+    },
+    {
+      "name": "config_delete_confirm",
+      "value": "Delete %s?"
+    },
+    {
+      "name": "config_delete_failed",
+      "value": "Failed to delete: %s"
+    },
+    {
+      "name": "config_deleted",
+      "value": "Deleted"
+    },
+    {
+      "name": "config_detail_file",
+      "value": "File"
+    },
+    {
+      "name": "config_detail_name",
+      "value": "Name"
+    },
+    {
+      "name": "config_detail_title",
+      "value": "Profile Details"
+    },
+    {
+      "name": "config_detail_type",
+      "value": "Type"
+    },
+    {
+      "name": "config_detail_updated",
+      "value": "Updated"
+    },
+    {
+      "name": "config_edit_cancelled",
+      "value": "Changes cancelled"
+    },
+    {
+      "name": "config_enable",
+      "value": "Enable"
+    },
+    {
+      "name": "config_enabled",
+      "value": "Enabled"
+    },
+    {
+      "name": "config_enter_link",
+      "value": "Enter a link or scan a QR code"
+    },
+    {
+      "name": "config_got_it",
+      "value": "Got it"
+    },
+    {
+      "name": "config_http_risk_import",
+      "value": "This subscription URL uses plain HTTP, so your subscription credentials may be intercepted. Continue anyway?"
+    },
+    {
+      "name": "config_http_risk_update",
+      "value": "This subscription URL uses plain HTTP, so your subscription credentials may be intercepted. Continue updating anyway?"
+    },
+    {
+      "name": "config_import",
+      "value": "Import"
+    },
+    {
+      "name": "config_import_cancelled",
+      "value": "Import cancelled"
+    },
+    {
+      "name": "config_import_enabled",
+      "value": "Imported and enabled: %s"
+    },
+    {
+      "name": "config_import_failed_title",
+      "value": "Import failed"
+    },
+    {
+      "name": "config_import_failed_toast",
+      "value": "Import failed: %s"
+    },
+    {
+      "name": "config_import_file",
+      "value": "Import from file"
+    },
+    {
+      "name": "config_import_share_errors",
+      "value": "%d share links could not be parsed: "
+    },
+    {
+      "name": "config_line_prefix",
+      "value": "Item %d (%s): "
+    },
+    {
+      "name": "config_link_placeholder",
+      "value": "Subscription URL or node share link"
+    },
+    {
+      "name": "config_load_failed_title",
+      "value": "Failed to load profiles"
+    },
+    {
+      "name": "config_metadata_saved",
+      "value": "Profile details saved"
+    },
+    {
+      "name": "config_name_placeholder",
+      "value": "Profile name"
+    },
+    {
+      "name": "config_note",
+      "value": "Note"
+    },
+    {
+      "name": "config_optional",
+      "value": "Optional"
+    },
+    {
+      "name": "config_save_failed",
+      "value": "Failed to save: %s"
+    },
+    {
+      "name": "config_saving",
+      "value": "Saving…"
+    },
+    {
+      "name": "config_scan_failed",
+      "value": "Scan failed: %s"
+    },
+    {
+      "name": "config_scan_invalid",
+      "value": "No valid subscription or node link recognized"
+    },
+    {
+      "name": "config_scan_qr",
+      "value": "Scan QR code"
+    },
+    {
+      "name": "config_scan_recognized",
+      "value": "Recognized. Tap “Import” to add it."
+    },
+    {
+      "name": "config_scan_unsupported",
+      "value": "System QR scanning is not supported on this device"
+    },
+    {
+      "name": "config_stop_vpn_failed",
+      "value": "Failed to stop VPN; not deleted: %s"
+    },
+    {
+      "name": "config_subscription_url",
+      "value": "Subscription URL"
+    },
+    {
+      "name": "config_type_local",
+      "value": "Local profile"
+    },
+    {
+      "name": "config_type_remote",
+      "value": "Remote subscription"
+    },
+    {
+      "name": "config_unknown_error",
+      "value": "Unknown error"
+    },
+    {
+      "name": "config_unknown_scheme",
+      "value": "Unknown scheme"
+    },
+    {
+      "name": "config_unrecognized_link",
+      "value": "Unrecognized: enter a subscription URL or node share link"
+    },
+    {
+      "name": "config_update",
+      "value": "Update"
+    },
+    {
+      "name": "config_update_cancelled",
+      "value": "Update cancelled"
+    },
+    {
+      "name": "config_update_failed",
+      "value": "Failed to update: %s"
+    },
+    {
+      "name": "config_updated",
+      "value": "Updated"
+    },
+    {
+      "name": "config_updated_reload_failed",
+      "value": "Subscription updated, but reloading failed: %s"
+    },
+    {
+      "name": "config_url_hint",
+      "value": "After changing the URL, tap “Update” in the profile list to download the subscription again."
+    },
+    {
+      "name": "config_vpn_not_confirmed",
+      "value": "VPN disconnect is not yet confirmed; current profile not deleted"
+    },
+    {
+      "name": "connections_active_header",
+      "value": "Active connections · %d"
+    },
+    {
+      "name": "connections_active_header_stale",
+      "value": "Active connections · %d · last result"
+    },
+    {
+      "name": "connections_bad_format",
+      "value": "Connection list format could not be parsed"
+    },
+    {
+      "name": "connections_bad_format_generic",
+      "value": "Unexpected connection list format"
+    },
+    {
+      "name": "connections_close_all",
+      "value": "Close all"
+    },
+    {
+      "name": "connections_close_all_failed",
+      "value": "Failed to close all connections: %s"
+    },
+    {
+      "name": "connections_close_one",
+      "value": "Close this connection"
+    },
+    {
+      "name": "connections_close_one_failed",
+      "value": "Failed to close connection: %s"
+    },
+    {
+      "name": "connections_closed_all",
+      "value": "All connections closed"
+    },
+    {
+      "name": "connections_closed_one",
+      "value": "Connection closed"
+    },
+    {
+      "name": "connections_collapse",
+      "value": "Collapse"
+    },
+    {
+      "name": "connections_detail_match",
+      "value": "Match value"
+    },
+    {
+      "name": "connections_detail_port",
+      "value": "Destination port"
+    },
+    {
+      "name": "connections_detail_process",
+      "value": "Process"
+    },
+    {
+      "name": "connections_detail_rule",
+      "value": "Rule"
+    },
+    {
+      "name": "connections_detail_type",
+      "value": "Type"
+    },
+    {
+      "name": "connections_details",
+      "value": "Details"
+    },
+    {
+      "name": "connections_empty_core_down",
+      "value": "Core not connected; cannot load connections"
+    },
+    {
+      "name": "connections_empty_load_failed",
+      "value": "Failed to load connections. Tap “Refresh” to retry."
+    },
+    {
+      "name": "connections_empty_none",
+      "value": "No active connections"
+    },
+    {
+      "name": "connections_missing_list",
+      "value": "Invalid connection list format: missing connections"
+    },
+    {
+      "name": "connections_no_response",
+      "value": "Core returned no connection list"
+    },
+    {
+      "name": "connections_not_object",
+      "value": "Invalid connection list format: not an object"
+    },
+    {
+      "name": "connections_recent_failure",
+      "value": "Recent failure · %s"
+    },
+    {
+      "name": "connections_refresh_failed",
+      "value": "Failed to refresh connections: %s"
+    },
+    {
+      "name": "connections_stale_banner",
+      "value": "Refresh failed; showing the last result%s, retrying automatically"
+    },
+    {
+      "name": "connections_title",
+      "value": "Connections"
+    },
+    {
+      "name": "core_geo_init_failed",
+      "value": "Failed to initialize %s: %s"
+    },
+    {
+      "name": "core_init_failed",
+      "value": "Failed to initialize the mihomo core"
+    },
+    {
+      "name": "core_listener_mixed_unavailable",
+      "value": "mixed port %d is not listening"
+    },
+    {
+      "name": "core_listener_no_config",
+      "value": "Configuration not loaded"
+    },
+    {
+      "name": "core_listener_status_serialize_failed",
+      "value": "Failed to serialize listener status"
+    },
+    {
+      "name": "core_listener_status_unparseable",
+      "value": "Core returned an unparseable listener state"
+    },
+    {
+      "name": "core_not_connected",
+      "value": "Core not connected"
+    },
+    {
+      "name": "core_preview_timeout",
+      "value": "Timed out starting core preview"
+    },
+    {
+      "name": "core_service_not_ready",
+      "value": "Core service not ready yet"
+    },
+    {
+      "name": "core_start_failed",
+      "value": "Core reported startup failure"
+    },
+    {
+      "name": "core_version_unknown",
+      "value": "mihomo (version unknown)"
+    },
+    {
+      "name": "diag_check_connection_list",
+      "value": "Connection list"
+    },
+    {
+      "name": "diag_check_connections",
+      "value": "Active connections"
+    },
+    {
+      "name": "diag_check_core",
+      "value": "Core connection"
+    },
+    {
+      "name": "diag_check_tunnel",
+      "value": "Tunnel"
+    },
+    {
+      "name": "diag_check_vpn_interface",
+      "value": "System VPN interface"
+    },
+    {
+      "name": "diag_checking",
+      "value": "Checking…"
+    },
+    {
+      "name": "diag_connections_summary",
+      "value": "%d connections · Up %s / Down %s"
+    },
+    {
+      "name": "diag_copy_failed",
+      "value": "Copy failed: %s"
+    },
+    {
+      "name": "diag_core_connected",
+      "value": "LocalSocket connected"
+    },
+    {
+      "name": "diag_hint",
+      "value": "Tap “Run checks” to verify the VPN interface, core, and tunnel. Checks are read-only and do not change the connection."
+    },
+    {
+      "name": "diag_last_success",
+      "value": "(last success %s)"
+    },
+    {
+      "name": "diag_query_error",
+      "value": "Query error: %s"
+    },
+    {
+      "name": "diag_query_failed",
+      "value": "Query failed: %s"
+    },
+    {
+      "name": "diag_report_app_version",
+      "value": "App version: v0.2.0"
+    },
+    {
+      "name": "diag_report_check",
+      "value": "Check · %s: %s"
+    },
+    {
+      "name": "diag_report_connection_list_stale",
+      "value": "Connection list: last result (refresh failed, may be stale)"
+    },
+    {
+      "name": "diag_report_connections",
+      "value": "Active connections: %d (up %s / down %s)"
+    },
+    {
+      "name": "diag_report_core_connected",
+      "value": "Connected"
+    },
+    {
+      "name": "diag_report_core_connection",
+      "value": "Core connection: %s"
+    },
+    {
+      "name": "diag_report_core_disconnected",
+      "value": "Not connected"
+    },
+    {
+      "name": "diag_report_core_version",
+      "value": "Core version: %s"
+    },
+    {
+      "name": "diag_report_last_error",
+      "value": "Last error: %s"
+    },
+    {
+      "name": "diag_report_none",
+      "value": "None"
+    },
+    {
+      "name": "diag_report_query_failed",
+      "value": "Query failed"
+    },
+    {
+      "name": "diag_report_time",
+      "value": "Time: %s"
+    },
+    {
+      "name": "diag_report_title",
+      "value": "ClashH diagnostics (sanitized; no node addresses or subscription info)"
+    },
+    {
+      "name": "diag_report_vpn_interface",
+      "value": "System VPN interface: %s"
+    },
+    {
+      "name": "diag_report_vpn_registered",
+      "value": "Registered"
+    },
+    {
+      "name": "diag_report_vpn_unregistered",
+      "value": "Not registered"
+    },
+    {
+      "name": "diag_stale_previous",
+      "value": "Last result (refresh failed, may be stale)"
+    },
+    {
+      "name": "diag_tunnel_running",
+      "value": "Tunnel running"
+    },
+    {
+      "name": "diag_tunnel_stopped",
+      "value": "Tunnel stopped"
+    },
+    {
+      "name": "diag_tunnel_unavailable",
+      "value": "Core not connected; cannot query"
+    },
+    {
+      "name": "diag_vpn_query_failed",
+      "value": "System query failed; status unknown"
+    },
+    {
+      "name": "diag_vpn_registered",
+      "value": "System has registered this app’s VPN interface"
+    },
+    {
+      "name": "diag_vpn_unregistered",
+      "value": "System has not registered this app’s VPN interface"
+    },
+    {
+      "name": "home_connect_failed",
+      "value": "Connection failed: %s"
+    },
+    {
+      "name": "home_connected",
+      "value": "Connected"
+    },
+    {
+      "name": "home_disconnected",
+      "value": "Disconnected"
+    },
+    {
+      "name": "live_notice_text",
+      "value": "Running in background"
+    },
+    {
+      "name": "live_notice_title",
+      "value": "ClashH proxy connected"
+    },
+    {
+      "name": "logs_clear",
+      "value": "Clear logs"
+    },
+    {
+      "name": "logs_core_unavailable",
+      "value": "Core not connected"
+    },
+    {
+      "name": "logs_count",
+      "value": "%d log entries"
+    },
+    {
+      "name": "logs_empty",
+      "value": "No logs yet"
+    },
+    {
+      "name": "logs_off",
+      "value": "Off"
+    },
+    {
+      "name": "logs_on",
+      "value": "On"
+    },
+    {
+      "name": "logs_title",
+      "value": "Logs"
+    },
+    {
+      "name": "profile_content_empty",
+      "value": "Configuration content is empty"
+    },
+    {
+      "name": "profile_content_invalid_yaml",
+      "value": "Not valid YAML text"
+    },
+    {
+      "name": "profile_content_no_proxies",
+      "value": "No usable proxies or proxy-providers in the configuration (it may contain only comments or an empty shell)"
+    },
+    {
+      "name": "profile_content_providers_mapping",
+      "value": "proxy-providers must be a YAML mapping"
+    },
+    {
+      "name": "profile_content_proxies_list",
+      "value": "proxies must be a YAML list"
+    },
+    {
+      "name": "profile_content_top_mapping",
+      "value": "The configuration root must be a \"key: value\" mapping"
+    },
+    {
+      "name": "profile_deleted_label",
+      "value": "Deleted profile"
+    },
+    {
+      "name": "profile_download_too_large",
+      "value": "Configuration file exceeds the %s MB limit"
+    },
+    {
+      "name": "profile_index_corrupted_unrecoverable",
+      "value": "Profile index is corrupted (%s) and no profiles could be recovered"
+    },
+    {
+      "name": "profile_index_invalid_json",
+      "value": "Profile index is not valid JSON"
+    },
+    {
+      "name": "profile_index_item_duplicate_uid",
+      "value": "Profile index item %d has a duplicate uid"
+    },
+    {
+      "name": "profile_index_item_invalid",
+      "value": "Profile index item %d has an invalid format"
+    },
+    {
+      "name": "profile_index_item_missing_name",
+      "value": "Profile index item %d is missing a name"
+    },
+    {
+      "name": "profile_index_item_missing_uid",
+      "value": "Profile index item %d is missing a uid"
+    },
+    {
+      "name": "profile_index_missing",
+      "value": "Profile index is missing or empty"
+    },
+    {
+      "name": "profile_index_missing_profiles",
+      "value": "Profile index is missing the profiles list"
+    },
+    {
+      "name": "profile_index_none_imported",
+      "value": "No profiles imported yet"
+    },
+    {
+      "name": "profile_index_rebuilt",
+      "value": "Profile index was corrupted (%s) and no backup was available; rebuilt from %d profile files"
+    },
+    {
+      "name": "profile_index_recovered_backup",
+      "value": "Profile index was corrupted (%s); restored from backup index.json.bak"
+    },
+    {
+      "name": "profile_index_too_many",
+      "value": "Profile index has an abnormal number of entries"
+    },
+    {
+      "name": "profile_index_top_object",
+      "value": "Profile index root must be an object"
+    },
+    {
+      "name": "profile_monthly_gap_text",
+      "value": "%s at the month boundary could not be assigned to a month and is not included in this month"
+    },
+    {
+      "name": "profile_read_failed",
+      "value": "Failed to read profile file: %s"
+    },
+    {
+      "name": "profile_repo_desc_too_long",
+      "value": "Note cannot exceed 500 characters"
+    },
+    {
+      "name": "profile_repo_download_failed",
+      "value": "Failed to download profile: %s"
+    },
+    {
+      "name": "profile_repo_http_status",
+      "value": "Server returned HTTP %s"
+    },
+    {
+      "name": "profile_repo_index_save_failed",
+      "value": "Failed to save profile index. Please try again."
+    },
+    {
+      "name": "profile_repo_invalid_yaml",
+      "value": "File is not a valid Clash/Mihomo YAML configuration: %s"
+    },
+    {
+      "name": "profile_repo_local_no_update",
+      "value": "Local profiles cannot be updated online"
+    },
+    {
+      "name": "profile_repo_mkdir_failed",
+      "value": "Failed to create profiles directory: %s"
+    },
+    {
+      "name": "profile_repo_name_empty",
+      "value": "Profile name cannot be empty"
+    },
+    {
+      "name": "profile_repo_name_too_long",
+      "value": "Profile name cannot exceed 80 characters"
+    },
+    {
+      "name": "profile_repo_network_failed",
+      "value": "Network request failed. Check your network or subscription URL."
+    },
+    {
+      "name": "profile_repo_not_found",
+      "value": "Profile not found"
+    },
+    {
+      "name": "profile_repo_read_failed",
+      "value": "Failed to read profile file: %s"
+    },
+    {
+      "name": "profile_repo_recovered_name",
+      "value": "Recovered profile %d"
+    },
+    {
+      "name": "profile_repo_redirect_blocked",
+      "value": "Subscription URL returned a redirect, which is not followed; enter the final URL"
+    },
+    {
+      "name": "profile_repo_remote_default",
+      "value": "Remote profile"
+    },
+    {
+      "name": "profile_repo_share_default",
+      "value": "Share-link profile"
+    },
+    {
+      "name": "profile_repo_share_multi",
+      "value": "%s and %d nodes"
+    },
+    {
+      "name": "profile_repo_too_large",
+      "value": "Configuration file cannot exceed 10 MB"
+    },
+    {
+      "name": "profile_repo_write_failed",
+      "value": "Failed to write profile: %s"
+    },
+    {
+      "name": "profile_unavailable_label",
+      "value": "Profile info unavailable"
+    },
+    {
+      "name": "profile_url_empty",
+      "value": "Subscription URL cannot be empty"
+    },
+    {
+      "name": "profile_url_http_insecure",
+      "value": "Subscription URL uses plain HTTP; credentials may be intercepted. Continue only if you accept the risk."
+    },
+    {
+      "name": "profile_url_https_required",
+      "value": "Subscription URL must start with https://"
+    },
+    {
+      "name": "profile_url_missing_host",
+      "value": "Subscription URL is missing a host name"
+    },
+    {
+      "name": "proxy_load_failed",
+      "value": "Failed to load configuration: %s"
+    },
+    {
+      "name": "proxy_loading_groups",
+      "value": "Loading configuration and nodes…"
+    },
+    {
+      "name": "proxy_need_profile",
+      "value": "Import and select a profile in Profiles first"
+    },
+    {
+      "name": "proxy_selected",
+      "value": "Selected: %s"
+    },
+    {
+      "name": "proxy_switch_abnormal",
+      "value": "unexpected core response"
+    },
+    {
+      "name": "proxy_switch_failed",
+      "value": "Switch failed: %s"
+    },
+    {
+      "name": "proxy_switch_unconfirmed",
+      "value": "Core did not confirm the switch"
+    },
+    {
+      "name": "proxy_switch_unparseable",
+      "value": "unparseable core response"
+    },
+    {
+      "name": "proxy_tap_delay_hint",
+      "value": "Tap the number next to a node to test it individually; this measures latency only, not node health"
+    },
+    {
+      "name": "requests_bad_format",
+      "value": "Request history format could not be parsed"
+    },
+    {
+      "name": "requests_clear",
+      "value": "Clear history"
+    },
+    {
+      "name": "requests_clear_core_down",
+      "value": "Core not connected; cannot clear"
+    },
+    {
+      "name": "requests_clear_failed",
+      "value": "Failed to clear: %s"
+    },
+    {
+      "name": "requests_cleared",
+      "value": "Core request history cleared"
+    },
+    {
+      "name": "requests_core_cannot_load",
+      "value": "Core not connected; cannot load request history"
+    },
+    {
+      "name": "requests_empty",
+      "value": "No request history"
+    },
+    {
+      "name": "requests_last_success",
+      "value": "Last success %s"
+    },
+    {
+      "name": "requests_limit",
+      "value": "Core keeps the latest %d entries"
+    },
+    {
+      "name": "requests_limit_stale",
+      "value": "Core keeps the latest %d entries · showing last result"
+    },
+    {
+      "name": "requests_load_failed",
+      "value": "Failed to load request history: %s"
+    },
+    {
+      "name": "requests_load_failed_retry",
+      "value": "Failed to load. Tap “Refresh” to retry."
+    },
+    {
+      "name": "requests_load_more",
+      "value": "Load more (%d / %d shown)"
+    },
+    {
+      "name": "requests_loading",
+      "value": "Loading request history…"
+    },
+    {
+      "name": "requests_no_data",
+      "value": "No data yet"
+    },
+    {
+      "name": "requests_no_response",
+      "value": "Core returned no request history"
+    },
+    {
+      "name": "requests_not_array",
+      "value": "Invalid request history format: not an array"
+    },
+    {
+      "name": "requests_previous_suffix",
+      "value": "%s (showing last result)"
+    },
+    {
+      "name": "requests_refreshing",
+      "value": "Refreshing…"
+    },
+    {
+      "name": "requests_title",
+      "value": "Requests"
+    },
+    {
+      "name": "requests_total",
+      "value": "%d entries"
+    },
+    {
+      "name": "resources_asn_desc",
+      "value": "Autonomous system database"
+    },
+    {
+      "name": "resources_check_title",
+      "value": "Core resource check"
+    },
+    {
+      "name": "resources_geoip_desc",
+      "value": "IP geolocation database"
+    },
+    {
+      "name": "resources_geosite_desc",
+      "value": "Domain classification database"
+    },
+    {
+      "name": "resources_last_checked",
+      "value": "Last checked %s"
+    },
+    {
+      "name": "resources_managed",
+      "value": "Managed by core"
+    },
+    {
+      "name": "resources_mmdb_desc",
+      "value": "IP database (mmdb)"
+    },
+    {
+      "name": "resources_not_installed",
+      "value": "Not installed"
+    },
+    {
+      "name": "resources_read_failed",
+      "value": "Read failed"
+    },
+    {
+      "name": "resources_recheck",
+      "value": "Recheck"
+    },
+    {
+      "name": "resources_title",
+      "value": "Resources"
+    },
+    {
+      "name": "rpc_connection_closed",
+      "value": "Connection closed"
+    },
+    {
+      "name": "rpc_disconnected",
+      "value": "Connection lost"
+    },
+    {
+      "name": "rpc_dns_must_be_string",
+      "value": "DNS must be a string"
+    },
+    {
+      "name": "rpc_frame_too_large",
+      "value": "Request frame exceeds the %s-byte limit"
+    },
+    {
+      "name": "rpc_framing_disconnected",
+      "value": "RPC framing error; connection closed"
+    },
+    {
+      "name": "rpc_invalid_request",
+      "value": "Invalid RPC request format"
+    },
+    {
+      "name": "rpc_limit_exceeded",
+      "value": "RPC %s exceeds the %s-byte limit"
+    },
+    {
+      "name": "rpc_missing_result",
+      "value": "RPC response is missing result"
+    },
+    {
+      "name": "rpc_not_connected",
+      "value": "Not connected"
+    },
+    {
+      "name": "rpc_param_batch",
+      "value": "proxy node list"
+    },
+    {
+      "name": "rpc_param_config",
+      "value": "config content"
+    },
+    {
+      "name": "rpc_param_connection",
+      "value": "connection ID"
+    },
+    {
+      "name": "rpc_param_empty",
+      "value": "%s cannot be empty"
+    },
+    {
+      "name": "rpc_param_group",
+      "value": "proxy group"
+    },
+    {
+      "name": "rpc_param_options",
+      "value": "VPN options"
+    },
+    {
+      "name": "rpc_param_profile",
+      "value": "profile ID"
+    },
+    {
+      "name": "rpc_param_proxy",
+      "value": "proxy node"
+    },
+    {
+      "name": "rpc_request_timeout",
+      "value": "Request timed out: %s"
+    },
+    {
+      "name": "rpc_response_too_large",
+      "value": "RPC response exceeds the %s-byte limit"
+    },
+    {
+      "name": "rpc_serialize_failed",
+      "value": "Failed to serialize request: %s"
+    },
+    {
+      "name": "rpc_server_busy",
+      "value": "Server busy. Please try again later."
+    },
+    {
+      "name": "rpc_too_many_pending",
+      "value": "Too many pending requests (limit %d). Please try again later."
+    },
+    {
+      "name": "rpc_unsupported_method",
+      "value": "Unsupported RPC method: %s"
+    },
+    {
+      "name": "settings_about_message",
+      "value": "ClashH v0.2.0\nPowered by the mihomo core\nFor study and research only"
+    },
+    {
+      "name": "settings_about_title",
+      "value": "About ClashH"
+    },
+    {
+      "name": "settings_apply_core_failed",
+      "value": "Failed to apply to core: %s"
+    },
+    {
+      "name": "settings_apply_failed",
+      "value": "Failed to apply: %s"
+    },
+    {
+      "name": "settings_default",
+      "value": "Default"
+    },
+    {
+      "name": "settings_dns_desc",
+      "value": "DNS servers (comma-separated; leave empty to use the default)"
+    },
+    {
+      "name": "settings_dns_placeholder",
+      "value": "e.g. 1.1.1.1, 8.8.8.8"
+    },
+    {
+      "name": "settings_dns_reset",
+      "value": "Default DNS restored"
+    },
+    {
+      "name": "settings_dns_save_failed",
+      "value": "Failed to save DNS. Please try again."
+    },
+    {
+      "name": "settings_dns_saved",
+      "value": "DNS saved"
+    },
+    {
+      "name": "settings_dns_title",
+      "value": "DNS Settings"
+    },
+    {
+      "name": "settings_domestic_connect_later",
+      "value": "%s%s; takes effect after connecting"
+    },
+    {
+      "name": "settings_domestic_current_invalid",
+      "value": "Unavailable in current mode"
+    },
+    {
+      "name": "settings_domestic_disabled",
+      "value": "Domestic direct rules disabled"
+    },
+    {
+      "name": "settings_domestic_enabled",
+      "value": "Domestic direct rules enabled"
+    },
+    {
+      "name": "settings_domestic_inactive",
+      "value": "; not effective in Global/Direct mode"
+    },
+    {
+      "name": "settings_domestic_rule_only",
+      "value": "; effective only in Rule mode"
+    },
+    {
+      "name": "settings_domestic_rule_valid",
+      "value": "Active in Rule mode"
+    },
+    {
+      "name": "settings_follow_system",
+      "value": "System default"
+    },
+    {
+      "name": "settings_item_dns",
+      "value": "DNS Settings"
+    },
+    {
+      "name": "settings_item_domestic",
+      "value": "Domestic Direct Rules"
+    },
+    {
+      "name": "settings_item_language",
+      "value": "Language"
+    },
+    {
+      "name": "settings_item_port",
+      "value": "Port Settings"
+    },
+    {
+      "name": "settings_item_theme",
+      "value": "Appearance"
+    },
+    {
+      "name": "settings_language_saved",
+      "value": "Saved: %s"
+    },
+    {
+      "name": "settings_language_zh",
+      "value": "Simplified Chinese"
+    },
+    {
+      "name": "settings_off",
+      "value": "Off"
+    },
+    {
+      "name": "settings_open_failed",
+      "value": "Cannot open %s"
+    },
+    {
+      "name": "settings_pick_language",
+      "value": "Choose Language"
+    },
+    {
+      "name": "settings_pick_theme",
+      "value": "Choose Appearance"
+    },
+    {
+      "name": "settings_port_desc",
+      "value": "Mixed port (HTTP/SOCKS5 proxy port, 1024-65535)"
+    },
+    {
+      "name": "settings_port_invalid",
+      "value": "Invalid port (must be 1024-65535)"
+    },
+    {
+      "name": "settings_port_save_failed",
+      "value": "Failed to save port. Please try again."
+    },
+    {
+      "name": "settings_port_saved",
+      "value": "Port saved: %d"
+    },
+    {
+      "name": "settings_port_title",
+      "value": "Port Settings"
+    },
+    {
+      "name": "settings_theme_dark",
+      "value": "Dark"
+    },
+    {
+      "name": "settings_theme_light",
+      "value": "Light"
+    },
+    {
+      "name": "settings_theme_switched",
+      "value": "Switched to: %s"
+    },
+    {
+      "name": "share_bad_ipv6",
+      "value": "Invalid link format (IPv6 address is missing closing bracket ])"
+    },
+    {
+      "name": "share_batch_errors",
+      "value": "%d share links could not be parsed: "
+    },
+    {
+      "name": "share_empty_input",
+      "value": "No share links could be parsed"
+    },
+    {
+      "name": "share_generated_comment",
+      "value": "# Generated by ClashH from share links"
+    },
+    {
+      "name": "share_group_name",
+      "value": "Select Node"
+    },
+    {
+      "name": "share_host_whitespace",
+      "value": "Host address contains whitespace (%s)"
+    },
+    {
+      "name": "share_import_desc",
+      "value": "Imported from share link · %d nodes"
+    },
+    {
+      "name": "share_invalid_port",
+      "value": "Invalid port (must be a number from 1 to 65535)"
+    },
+    {
+      "name": "share_line_error",
+      "value": "Item %d (%s): %s"
+    },
+    {
+      "name": "share_list_separator",
+      "value": "; "
+    },
+    {
+      "name": "share_missing_auth",
+      "value": "Missing credentials (uuid/token)"
+    },
+    {
+      "name": "share_missing_host",
+      "value": "Missing host address (%s)"
+    },
+    {
+      "name": "share_missing_id",
+      "value": "Missing user ID (id)"
+    },
+    {
+      "name": "share_missing_password",
+      "value": "Missing password (password)"
+    },
+    {
+      "name": "share_missing_port",
+      "value": "Missing port (port)"
+    },
+    {
+      "name": "share_missing_scheme",
+      "value": "Not a valid share link (missing \"://\" prefix)"
+    },
+    {
+      "name": "share_missing_uuid",
+      "value": "Missing user ID (uuid)"
+    },
+    {
+      "name": "share_more_errors",
+      "value": "and %d in total"
+    },
+    {
+      "name": "share_no_nodes",
+      "value": "No usable nodes were parsed"
+    },
+    {
+      "name": "share_ss_bad_base64",
+      "value": "Could not decode the Base64 body of the ss link"
+    },
+    {
+      "name": "share_ss_bad_userinfo",
+      "value": "ss link user info is not valid Base64"
+    },
+    {
+      "name": "share_ss_missing_cipher",
+      "value": "ss link is missing the cipher"
+    },
+    {
+      "name": "share_ss_missing_cipher_password",
+      "value": "ss link is missing the cipher or password"
+    },
+    {
+      "name": "share_ss_missing_host_port",
+      "value": "ss link is missing the host or port"
+    },
+    {
+      "name": "share_ss_missing_port",
+      "value": "ss link is missing the port"
+    },
+    {
+      "name": "share_ssr_bad_base64",
+      "value": "ssr link body is not valid Base64"
+    },
+    {
+      "name": "share_ssr_incomplete",
+      "value": "ssr link is incomplete (expected host:port:protocol:cipher:obfs:password)"
+    },
+    {
+      "name": "share_ssr_missing_cipher",
+      "value": "ssr link is missing the cipher"
+    },
+    {
+      "name": "share_unknown_scheme",
+      "value": "unknown scheme"
+    },
+    {
+      "name": "share_unrecognized_link",
+      "value": "Unrecognized link format; required node fields are missing"
+    },
+    {
+      "name": "share_unsupported_scheme",
+      "value": "Unsupported share scheme: %s"
+    },
+    {
+      "name": "share_vmess_bad_json",
+      "value": "vmess link content is not valid JSON"
+    },
+    {
+      "name": "tab_home",
+      "value": "Home"
+    },
+    {
+      "name": "tab_switch_desc",
+      "value": "Switch to %s tab"
+    },
+    {
+      "name": "tools_about_desc",
+      "value": "Version and details"
+    },
+    {
+      "name": "tools_connections_desc",
+      "value": "Live connections · Details · Diagnostics"
+    },
+    {
+      "name": "tools_footer",
+      "value": "Desktop widgets and background notifications are maintained automatically while connected; there are no switches here."
+    },
+    {
+      "name": "tools_group_app",
+      "value": "App"
+    },
+    {
+      "name": "tools_group_diagnostics",
+      "value": "Diagnostics"
+    },
+    {
+      "name": "tools_logs_desc",
+      "value": "Core logs · Masked display supported"
+    },
+    {
+      "name": "tools_requests_desc",
+      "value": "Recent requests recorded by the core"
+    },
+    {
+      "name": "tools_resources_desc",
+      "value": "Geo data file status"
+    },
+    {
+      "name": "tools_settings_desc",
+      "value": "Language · Appearance · DNS · Port · Domestic direct"
+    },
+    {
+      "name": "traffic_core_disconnected",
+      "value": "Core not connected: %s"
+    },
+    {
+      "name": "traffic_overflow_group",
+      "value": "Other"
+    },
+    {
+      "name": "traffic_refresh_failed",
+      "value": "Refresh failed: %s"
+    },
+    {
+      "name": "traffic_session_not_ready",
+      "value": "Session statistics not ready yet"
+    },
+    {
+      "name": "vpn_busy",
+      "value": "VPN is switching. Please wait."
+    },
+    {
+      "name": "vpn_consent_timeout",
+      "value": "System VPN authorization did not respond. Please try again."
+    },
+    {
+      "name": "vpn_drop_action",
+      "value": "Tap to restore"
+    },
+    {
+      "name": "vpn_drop_reason",
+      "value": "Stopped by the system in the background; automatic recovery failed: %s"
+    },
+    {
+      "name": "vpn_drop_title",
+      "value": "VPN connection interrupted"
+    },
+    {
+      "name": "vpn_forced_warning",
+      "value": "Core stop was not confirmed; VPN extension was force-closed"
+    },
+    {
+      "name": "vpn_listener_start_failed",
+      "value": "Core proxy listener did not start"
+    },
+    {
+      "name": "vpn_need_profile",
+      "value": "Import and select a profile first"
+    },
+    {
+      "name": "vpn_process_protect_failed",
+      "value": "System could not protect the VPN extension’s outbound connections (TUN-PROTECT); not connected"
+    },
+    {
+      "name": "vpn_profile_content_empty",
+      "value": "Profile file is empty"
+    },
+    {
+      "name": "vpn_profile_invalid_yaml",
+      "value": "Configuration is not valid Clash/Mihomo YAML"
+    },
+    {
+      "name": "vpn_profile_load_failed",
+      "value": "Failed to load configuration: %s"
+    },
+    {
+      "name": "vpn_profile_yaml_parse_failed",
+      "value": "Failed to parse YAML (configuration content hidden)"
+    },
+    {
+      "name": "vpn_protect_enable_failed",
+      "value": "Unable to enable outbound protection (TUN-PROTECT)"
+    },
+    {
+      "name": "vpn_service_not_ready",
+      "value": "VPN service not ready yet"
+    },
+    {
+      "name": "vpn_step_disconnect_rpc",
+      "value": "Disconnect RPC"
+    },
+    {
+      "name": "vpn_step_failed",
+      "value": "%s failed: %s"
+    },
+    {
+      "name": "vpn_step_force_stop",
+      "value": "Force-stop VPN"
+    },
+    {
+      "name": "vpn_step_save_state",
+      "value": "Save disconnect state"
+    },
+    {
+      "name": "vpn_step_stop_core",
+      "value": "Stop core"
+    },
+    {
+      "name": "vpn_step_stop_keeper",
+      "value": "Stop background task"
+    },
+    {
+      "name": "vpn_step_timeout",
+      "value": "%s timed out (%d ms)"
+    },
+    {
+      "name": "vpn_tun_attach_failed",
+      "value": "Core failed to take over the VPN tunnel"
+    },
+    {
+      "name": "vpn_tun_create_error",
+      "value": "Core failed to create the forwarding tunnel (%s); not connected"
+    },
+    {
+      "name": "vpn_tun_create_failed",
+      "value": "Unable to create the system VPN virtual interface"
+    },
+    {
+      "name": "vpn_tun_idle",
+      "value": "Core forwarding tunnel did not start (TUN-IDLE); not connected"
+    },
+    {
+      "name": "vpn_tun_start_timeout",
+      "value": "Core forwarding tunnel startup timed out"
+    },
+    {
+      "name": "vpn_connection_not_initialized_fd",
+      "value": "VPN connection not initialized; cannot protect fd=%d"
+    },
+    {
+      "name": "vpn_socket_protect_failed",
+      "value": "Failed to protect socket: %s"
+    },
+    {
+      "name": "vpn_connection_not_initialized_process",
+      "value": "VPN connection not initialized; cannot protect process network"
+    },
+    {
+      "name": "vpn_process_protect_error",
+      "value": "Failed to protect process network: %s"
+    },
+    {
+      "name": "core_error_invalid_params",
+      "value": "Invalid parameters"
+    },
+    {
+      "name": "core_error_proxy_group_missing",
+      "value": "Proxy group not found: %s"
+    },
+    {
+      "name": "core_error_proxy_group_not_selectable",
+      "value": "Proxy group is not selectable: %s"
+    },
+    {
+      "name": "core_error_missing_switch_params",
+      "value": "Missing switch parameters"
+    },
+    {
+      "name": "core_error_switch_params_too_large",
+      "value": "Switch parameters are too large"
+    },
+    {
+      "name": "core_error_missing_config_params",
+      "value": "Missing configuration parameters"
+    },
+    {
+      "name": "core_error_config_params_too_large",
+      "value": "Configuration parameters are too large"
+    },
+    {
+      "name": "core_error_missing_config_id",
+      "value": "Missing configuration ID"
+    },
+    {
+      "name": "core_error_invalid_config_id",
+      "value": "Invalid configuration ID"
+    },
+    {
+      "name": "core_error_config_not_found",
+      "value": "Configuration not found"
+    },
+    {
+      "name": "core_error_missing_dns_params",
+      "value": "Missing DNS parameters"
+    },
+    {
+      "name": "core_error_dns_list_too_long",
+      "value": "DNS list is too long"
+    },
+    {
+      "name": "core_error_not_initialized",
+      "value": "Core is not initialized"
+    },
+    {
+      "name": "core_error_rpc_response_too_large",
+      "value": "RPC response is too large"
+    },
+    {
+      "name": "core_log_init_done",
+      "value": "ClashH core initialized, homeDir=%s"
+    },
+    {
+      "name": "core_log_invalid_tun_fd",
+      "value": "Invalid TUN fd (%d); refusing to start TUN"
+    },
+    {
+      "name": "core_log_tun_params",
+      "value": "TUN startup parameters: device=%s stack=%s dnsHijack=%s mtu=%d"
+    },
+    {
+      "name": "core_log_tun_start_failed",
+      "value": "Failed to start TUN: %s"
+    },
+    {
+      "name": "core_log_tun_stopped_during_start",
+      "value": "TUN was stopped during startup; released fd=%d"
+    },
+    {
+      "name": "core_log_tun_started",
+      "value": "TUN tunnel started, fd=%d"
+    },
+    {
+      "name": "core_log_tun_stopped",
+      "value": "TUN tunnel stopped"
+    },
+    {
+      "name": "core_log_callback_registered",
+      "value": "Log callback registered"
+    },
+    {
+      "name": "core_log_listener_mixed_unavailable",
+      "value": "[Listener] mixed port %d is not listening: %s"
+    },
+    {
+      "name": "core_log_listener_started",
+      "value": "[Listener] Proxy listeners started"
+    },
+    {
+      "name": "core_log_listener_stopped",
+      "value": "[Listener] Proxy listeners stopped"
+    },
+    {
+      "name": "core_log_listener_no_config",
+      "value": "[Listener] Configuration not loaded; skipping listener update"
+    },
+    {
+      "name": "core_log_read_config_failed",
+      "value": "Failed to read configuration: %s"
+    },
+    {
+      "name": "core_log_parse_config_failed",
+      "value": "Failed to parse configuration: %s"
+    },
+    {
+      "name": "core_log_release_callback_failed",
+      "value": "Failed to release NAPI callback: status=%d"
+    },
+    {
+      "name": "core_log_start_tun_missing_fd",
+      "value": "startTun is missing the fd parameter"
+    },
+    {
+      "name": "core_log_start_tun_invalid_fd",
+      "value": "startTun received an invalid fd: %d"
+    },
+    {
+      "name": "core_log_set_state_invalid_length",
+      "value": "setState parameter has an invalid length: %d"
+    },
+    {
+      "name": "core_log_set_state_parse_failed",
+      "value": "Failed to parse setState: %s"
+    },
+    {
+      "name": "core_log_start_log_callback_failed",
+      "value": "startLog failed to create callback: status=%d"
+    },
+    {
+      "name": "core_log_start_ipc_invalid_path",
+      "value": "startIpc received an invalid path"
+    },
+    {
+      "name": "core_log_start_tun_ipv4_failed",
+      "value": "startTUN failed to parse IPv4 address: %s"
+    },
+    {
+      "name": "core_log_start_tun_ipv6_failed",
+      "value": "startTUN failed to parse IPv6 address: %s"
+    },
+    {
+      "name": "core_log_start_tun_failed",
+      "value": "startTUN failed to start: %s"
     }
   ]
 }

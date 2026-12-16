@@ -6,7 +6,7 @@
 // RequestHistoryStore、ConnectionListStore）。页面只做渲染与用户操作入口，避免把
 // 分页/上限/错误保留/返回值解析等规则散落在 @Component 里而无法测试。
 
-import { ClashClient, ConnectionInfo, RpcMethod, ProxyGroup, Proxy, isProxyGroup } from 'proxy_core';
+import { I18n, ClashClient, ConnectionInfo, RpcMethod, ProxyGroup, Proxy, isProxyGroup } from 'proxy_core';
 import { common } from '@kit.AbilityKit';
 import { ProfileRepository, ProfileStoreData } from '../service/ProfileRepository';
 import { ensureCoreProfile } from '../service/CoreSession';
@@ -112,10 +112,10 @@ export function parseChangeProxyResult(raw: string): void {
   try {
     parsed = JSON.parse(text) as Object | null;
   } catch (error) {
-    throw new Error('切换失败：内核返回无法解析');
+    throw new Error(I18n.t('proxy_switch_failed', I18n.t('proxy_switch_unparseable')));
   }
   if (parsed === undefined || parsed === null || typeof parsed !== 'object') {
-    throw new Error('切换失败：内核返回异常');
+    throw new Error(I18n.t('proxy_switch_failed', I18n.t('proxy_switch_abnormal')));
   }
   const data = parsed as ChangeProxyResponse;
   const status = typeof data.status === 'string' ? data.status : '';
@@ -127,7 +127,7 @@ export function parseChangeProxyResult(raw: string): void {
     detail = data.message;
   }
   if (detail.length === 0) {
-    detail = '内核未确认切换结果';
+    detail = I18n.t('proxy_switch_unconfirmed');
   }
   throw new Error(detail);
 }
@@ -410,16 +410,16 @@ export class RequestHistoryStore {
 export function parseRequestHistory(raw: string): ConnectionInfo[] {
   const text = raw.trim();
   if (text.length === 0 || text === 'EOF') {
-    throw new Error('内核未返回请求记录');
+    throw new Error(I18n.t('requests_no_response'));
   }
   let parsed: Object | null | undefined = undefined;
   try {
     parsed = JSON.parse(text) as Object | null;
   } catch (error) {
-    throw new Error('请求记录格式无法解析');
+    throw new Error(I18n.t('requests_bad_format'));
   }
   if (parsed === undefined || parsed === null || !Array.isArray(parsed)) {
-    throw new Error('请求记录格式异常：不是数组');
+    throw new Error(I18n.t('requests_not_array'));
   }
   const list = parsed as ConnectionInfo[];
   const kept = list.length > REQUEST_HISTORY_KERNEL_LIMIT
@@ -541,26 +541,26 @@ export class ConnectionListStore {
 export function parseConnections(raw: string): ConnectionSnapshot {
   const text = raw.trim();
   if (text.length === 0 || text === 'EOF') {
-    throw new Error('内核未返回连接列表');
+    throw new Error(I18n.t('connections_no_response'));
   }
   let parsed: Object | null | undefined = undefined;
   try {
     parsed = JSON.parse(text) as Object | null;
   } catch (error) {
-    throw new Error('连接列表格式无法解析');
+    throw new Error(I18n.t('connections_bad_format'));
   }
   if (parsed === undefined || parsed === null) {
-    throw new Error('连接列表格式异常');
+    throw new Error(I18n.t('connections_bad_format_generic'));
   }
   if (Array.isArray(parsed)) {
     return { connections: parsed as ConnectionInfo[], uploadTotal: 0, downloadTotal: 0 };
   }
   if (typeof parsed !== 'object') {
-    throw new Error('连接列表格式异常：不是对象');
+    throw new Error(I18n.t('connections_not_object'));
   }
   const response = parsed as ConnectionsPayload;
   if (!Array.isArray(response.connections)) {
-    throw new Error('连接列表格式异常：缺少 connections');
+    throw new Error(I18n.t('connections_missing_list'));
   }
   const uploadTotal = typeof response.uploadTotal === 'number' ? response.uploadTotal : 0;
   const downloadTotal = typeof response.downloadTotal === 'number' ? response.downloadTotal : 0;

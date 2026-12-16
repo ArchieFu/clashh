@@ -10,7 +10,7 @@
 2. 同一构建还有一份未 strip 的本地副本 proxy_core/libs/arm64-v8a/libflclash.so；两者 BuildID 相同，只是 strip 与未 strip 的区别。
 3. 本仓库公开源码的内核 recipe 是 **mihomo f295ba6 + kernel/patches**，Go module 为 clashh/core，与 ClashBox core 的 module path、mihomo 提交、构建标签都不同，**无法复现上述二进制**。
 4. 公开源码应独立构建自己的内核；构建产物不保证与历史测试包字节一致或行为完全一致，需自行测试。
-5. ClashBox 后端与本地参考快照的许可证证据**尚未确认**。NOTICE 中此前单方面写作 GPL-3.0 的表述已改为待确认，不能当作已满足 GPL 义务的依据。
+5. ClashBox **上游仓库的 LICENSE 已核对为 GPL-3.0**（2026-12-14），因此不存在“与 ClashBox 许可证不兼容”的问题；但本地参考快照没有 LICENSE 文件，历史测试包内那个预编译 core 的对应源码与技术来源仍**未确认**。
 
 ## 1. 两个内核产物的元数据
 
@@ -47,7 +47,7 @@ BuildID 相同说明两者是同一构建；大小差异来自 strip，而不是
 
 说明：
 
-- module path 是 core，commit a32f039 与 ClashBox 仓库的 core 模块对应。ClashBox 的 README 明确说明“改版的后端部分暂不开源”，本地 ClashBox 参考快照也不包含该后端的完整源码。
+- module path 是 core，commit a32f039 与 ClashBox 仓库的 core 模块对应。ClashBox 上游 README 只说明“大部分代码开源”，本地 ClashBox 参考快照也不包含该 core 的完整源码。
 - GOOS=linux、tags 含 with_gvisor、gcflags 全禁用优化（-N -l）是“预编译 + 便于排查”的构建特征（推断），与仓库公开源码当前记录的历史构建脚本参数不同。
 - go1.24 devel 推测由 go-ohos 工具链的某个开发版构建（仅依据 go version 字段，未进一步验证），构建元数据无法由公开源码直接复刻。
 
@@ -117,16 +117,16 @@ fresh clone 按文档即可构建。
 ## 5. 许可证证据状态
 
 - 本地 ClashBox 参考快照中没有 LICENSE 或 COPYING 文件。
-- ClashBox 上游 README 声明后端暂不开源，因此即使前端/封装部分采用某许可证，也不能据此推断 core 二进制的许可状态。
-- 历史 HAP 中的 libflclash.so 来源于该未开源后端，其对应源码获取方式、许可证与再分发条件**均未确认**。
-- 本仓库不分发该预编译 .so，也不把它作为公开构建的可选输入。如果未来要分发历史测试包或其内核，必须先确认后端许可证并取得对应源码，否则不要发布。
-- NOTICE.md 已把相关表述降级为“许可证证据待确认”，并列入待确认清单。
+- ClashBox 上游仓库的 LICENSE 已核对为 **GPL-3.0**（2026-12-14），上游 README 只说明“大部分代码开源”，未逐项列出哪些部分未开源。
+- 历史 HAP 中的 libflclash.so 由 ClashBox core 的预编译产物打包而来；该二进制对应的源码获取方式与再分发条件**仍未确认**，不能因为上游仓库是 GPL-3.0 就推定它已满足对应源码要求。
+- 本仓库不分发该预编译 .so，也不把它作为公开构建的可选输入。如果未来要分发历史测试包或其内核，必须先确认该二进制与上游源码的对应关系并取得对应源码，否则不要发布。
+- NOTICE.md 已记录“上游 GPL-3.0 已确认”，同时把历史 core 二进制、具体资源文件与复用边界保留为待确认事项。
 
 ## 6. 对文档与发布的约束
 
 - 不得宣称“本仓库发布的安装包基于 mihomo 内核”——历史测试包内核来自 ClashBox core，公开源码构建的内核来自 mihomo。
 - 不得宣称历史测试包的内核可由公开源码复现，也不得提供“对应源码包”来覆盖它；scripts/package-kernel-source.sh 只适用于用公开源码自行构建的产物。
-- 不得宣称已满足 ClashBox 相关的 GPL 义务；待许可证证据确认后再补充。
+- 不得宣称已满足 ClashBox 相关的全部 GPL 义务：上游许可证虽已确认为 GPL-3.0，但历史 core 二进制与具体图标/UI 资源的对应源码和署名仍需逐项落实。
 - 对外说明时统一使用“历史测试构建（预编译内核）”与“公开源码独立构建”两个概念，见 docs/build.md。
 
 ## 7. 复核命令（只读、无网络）
@@ -154,7 +154,7 @@ unzip -p entry/build/default/outputs/default/entry-default-signed.hap libs/arm64
 
 | 事项 | 当前状态 | 说明 |
 | --- | --- | --- |
-| ClashBox core 的许可证 | 待确认 | 本地快照无 LICENSE/COPYING；后端未开源声明 |
+| ClashBox core 的许可证 | 上游已确认 GPL-3.0（2026-12-14）；本地快照无 LICENSE | 历史 core 二进制的对应源码仍未确认 |
 | ClashBox core 对应源码获取方式 | 待确认 | 未联系上游、未取得授权，不得对外分发 |
 | 历史测试包内的 libflclash.so 再分发条件 | 待确认 | 仓库不分发；发布前必须解决 |
 | 后端代码复用边界 | 待确认 | 公开封装与 ClashBox 封装的继承关系需在取得许可证据后再界定 |

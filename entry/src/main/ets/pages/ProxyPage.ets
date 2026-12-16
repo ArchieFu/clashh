@@ -7,9 +7,10 @@ import { showClashToast } from '../common/ClashPopup';
 // 因此旧结果只能显示为“旧”，不能伪装成刚测出的新结果，也不能据此判断节点健康。
 
 import { ProxyViewModel, DELAY_GOOD_MS, DELAY_FAIR_MS, DelayDisplay } from '../viewmodel/ProxyViewModel';
-import { ProxyGroup, Proxy } from 'proxy_core';
+import { I18n, ProxyGroup, Proxy } from 'proxy_core';
 import { common } from '@kit.AbilityKit';
 import { isWidePhoneBreakpoint } from '../common/breakpoint/BreakPointSystem2D';
+import { groupDisplayName } from '../service/ShareLinkModel';
 
 // Index 里的 HdsTabs 开了 barOverlap，TabContent 会延伸到悬浮 Dock 之下。
 // 列表底部必须让出 Dock 高度（barHeight 52）+ 底部边距（手机 8）+ 材质渐变余量，
@@ -119,11 +120,12 @@ export struct ProxyPage {
   private async selectProxy(groupName: string, proxyName: string): Promise<void> {
     try {
       await this.vm.selectProxy(groupName, proxyName);
-      this.toast('已选择：' + proxyName);
+      this.toast(I18n.t('proxy_selected', proxyName));
     } catch (error) {
-      // 内核/持久化失败时 selection 未被改动；错误文本已带“切换失败”前缀。
+      // 内核/持久化失败时 selection 未被改动；统一补上本地化的失败前缀。
       const message = (error as Error).message;
-      this.toast(message.indexOf('切换失败') === 0 ? message : '切换失败：' + message);
+      const prefix = I18n.t('proxy_switch_failed', '');
+      this.toast(message.indexOf(prefix) === 0 ? message : I18n.t('proxy_switch_failed', message));
     }
   }
 
@@ -139,14 +141,14 @@ export struct ProxyPage {
   delayText(name: string): string {
     const display: DelayDisplay = this.vm.delayDisplay(name, this.delayNow);
     if (display.state === 'fresh') {
-      return display.value > 0 ? display.value + 'ms' : '超时';
+      return display.value > 0 ? display.value + 'ms' : I18n.t('home_delay_timeout');
     }
     if (display.state === 'stale') {
       // 旧结果仍显示数值，但必须标“旧”，不能冒充新测速结果。
-      return (display.value > 0 ? display.value + 'ms' : '超时') + '·旧';
+      return (display.value > 0 ? display.value + 'ms' : I18n.t('home_delay_timeout')) + I18n.t('home_delay_stale');
     }
     if (display.state === 'timeout') {
-      return '超时';
+      return I18n.t('home_delay_timeout');
     }
     return '--';
   }
@@ -192,7 +194,7 @@ export struct ProxyPage {
           this.SearchField()
         }.padding({ left: 12, right: 12, top: 12 }).width('100%')
       }
-      Text('点节点右侧数字可单独测速：只测延迟，不代表节点健康')
+      Text($r('app.string.proxy_tap_delay_hint'))
         .fontSize(11)
         .fontColor($r('app.color.text_tertiary'))
         .padding({ left: 12, right: 12, top: 2, bottom: 2 })
@@ -202,7 +204,7 @@ export struct ProxyPage {
       if (this.loading) {
         Column({ space: 10 }) {
           LoadingProgress().width(28).height(28)
-          Text('正在加载配置与节点…')
+          Text($r('app.string.proxy_loading_groups'))
             .fontSize(13)
             .fontColor($r('app.color.text_tertiary'))
         }
@@ -219,7 +221,7 @@ export struct ProxyPage {
             .fontColor($r('app.color.text_tertiary'))
             .margin({ top: 8 })
           if (this.hasProfile && this.error.length > 0) {
-            Button('重新加载')
+            Button($r('app.string.home_proxy_retry'))
               .height(32)
               .fontSize(12)
               .type(ButtonType.Capsule)
@@ -281,9 +283,9 @@ export struct ProxyPage {
   }
 
   emptyMessage(): string {
-    if (!this.hasProfile) return '请先在配置页导入并选择配置';
-    if (this.error.length > 0) return '配置加载失败：' + this.error;
-    return '当前配置中没有代理组';
+    if (!this.hasProfile) return I18n.t('proxy_need_profile');
+    if (this.error.length > 0) return I18n.t('proxy_load_failed', this.error);
+    return I18n.t('home_proxy_empty');
   }
 
   /** 模式文案 */
@@ -311,7 +313,7 @@ export struct ProxyPage {
       Row() {
         Text(group.icon ?? '📁')
           .fontSize(16)
-        Text(group.name)
+        Text(groupDisplayName(group.name))
           .fontSize(14)
           .fontWeight(FontWeight.Medium)
           .margin({ left: 8 })

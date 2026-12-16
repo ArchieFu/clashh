@@ -15,8 +15,8 @@ export { Profile, ProfileType, SubscriptionInfo } from './src/main/ets/models/Pr
 export { ClashConfig, TunConfig, DnsConfig, ProxyMode, TunStack } from './src/main/ets/models/ClashConfig';
 export { TrafficInfo, LogInfo, LogLevel, IpInfo } from './src/main/ets/models/Common';
 export {
-  TRAFFIC_UNKNOWN_EGRESS, TRAFFIC_UNKNOWN_RULE, TRAFFIC_OVERFLOW_GROUP,
-  TRAFFIC_MAX_CLOSED_GROUPS, TRAFFIC_MAX_FROZEN_IDS, APP_ATTRIBUTION_UNAVAILABLE_REASON,
+  TRAFFIC_UNKNOWN_EGRESS, TRAFFIC_UNKNOWN_RULE, trafficOverflowGroup,
+  TRAFFIC_MAX_CLOSED_GROUPS, TRAFFIC_MAX_FROZEN_IDS, appAttributionUnavailableReason,
   FlowSample, TrafficGroupBytes, TrafficBreakdown,
   FrozenFlowContribution, SessionByteBaseline, omitRecordKey, copyTrafficGroupMap,
   trafficEgressOf, trafficRuleOf, aggregateTrafficFlows, mergeTrafficGroupMaps,
@@ -27,3 +27,4 @@ export {
   resolveSessionAnchor
 } from './src/main/ets/models/Common';
 export { AppState } from './src/main/ets/state/AppState';
+export { I18n, I18nResolver } from './src/main/ets/common/I18n';

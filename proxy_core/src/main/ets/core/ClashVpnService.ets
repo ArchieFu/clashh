@@ -20,6 +20,7 @@ import {
   RpcFrameErrorCode,
   RPC_MAX_FRAME_BYTES
 } from './RpcFraming';
+import { I18n } from '../common/I18n';
 import { RpcMethod, RpcRequest, RpcResult } from './RpcProtocol';
 
 /** 默认 VPN 参数（与 Go 内核 state 保持一致） */
@@ -81,7 +82,7 @@ export abstract class ClashVpnService {
         const oversize: RpcResult = {
           key: result.key,
           method: result.method,
-          error: 'RPC 响应超过 ' + String(RPC_MAX_FRAME_BYTES) + ' 字节上限'
+          error: I18n.t('rpc_response_too_large', RPC_MAX_FRAME_BYTES)
         };
         frame = encodeFrame(oversize);
       }
@@ -116,7 +117,7 @@ export abstract class ClashVpnService {
         await this.sendClient(client, {
           key: request.key,
           method: request.method,
-          error: '服务端繁忙，请稍后重试'
+          error: I18n.t('rpc_server_busy')
         });
         continue;
       }
@@ -172,7 +173,7 @@ export abstract class ClashVpnService {
     return {
       key: 0,
       method: RpcMethod.QueryTunnelState,
-      error: 'RPC 请求格式错误'
+      error: I18n.t('rpc_invalid_request')
     };
   }
 
@@ -218,12 +219,12 @@ export abstract class ClashVpnService {
   /** 保护隧道 socket（防止流量回环） */
   async protect(fd: number): Promise<void> {
     if (!this.vpnConnection) {
-      throw new Error('[ClashVpnService] VpnConnection 未初始化，无法保护 fd=' + fd);
+      throw new Error(I18n.t('vpn_connection_not_initialized_fd', fd));
     }
     try {
       await this.vpnConnection.protect(fd);
     } catch (error) {
-      throw new Error('[ClashVpnService] 保护 socket 失败: ' + (error as Error).message);
+      throw new Error(I18n.t('vpn_socket_protect_failed', (error as Error).message));
     }
   }
 
@@ -233,12 +234,12 @@ export abstract class ClashVpnService {
    */
   async protectProcess(): Promise<void> {
     if (!this.vpnConnection) {
-      throw new Error('[ClashVpnService] VpnConnection 未初始化，无法保护进程网络');
+      throw new Error(I18n.t('vpn_connection_not_initialized_process'));
     }
     try {
       await this.vpnConnection.protectProcessNet();
     } catch (error) {
-      throw new Error('[ClashVpnService] 保护进程网络失败: ' + (error as Error).message);
+      throw new Error(I18n.t('vpn_process_protect_error', (error as Error).message));
     }
   }
 

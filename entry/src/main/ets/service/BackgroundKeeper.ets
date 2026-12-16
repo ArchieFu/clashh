@@ -15,6 +15,7 @@ import { common, WantAgent, wantAgent } from '@kit.AbilityKit';
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
 import { notificationManager } from '@kit.NotificationKit';
 import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
+import { I18n } from 'proxy_core';
 
 const TAG = '[BackgroundKeeper]';
 
@@ -225,8 +226,8 @@ class BackgroundKeeper {
       // 留 senTemplate 会显示成「senTemplate」，所以这里换成正常文案。
       // 标题取 systemLiveView.title，副标题由 downloadTemplate 渲染 data.fileName。
       const data: Record<string, Object> = {
-        'title': 'ClashH 代理已连接',
-        'fileName': '后台运行中',
+        'title': I18n.t('live_notice_title'),
+        'fileName': I18n.t('live_notice_text'),
         'progressValue': 0
       };
       const request: notificationManager.NotificationRequest = {
@@ -235,8 +236,8 @@ class BackgroundKeeper {
           notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_SYSTEM_LIVE_VIEW,
           systemLiveView: {
             typeCode: 8,
-            title: 'ClashH 代理已连接',
-            text: '后台运行中'
+            title: I18n.t('live_notice_title'),
+            text: I18n.t('live_notice_text')
           }
         },
         notificationSlotType: notificationManager.SlotType.LIVE_VIEW,

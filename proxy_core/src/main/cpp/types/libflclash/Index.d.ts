@@ -7,8 +7,12 @@ export const initClash: (homeDir: string) => boolean;
 /** 启动 TUN 隧道 */
 export const startTun: (fd: number) => boolean;
 
-/** 启动/停止 mihomo 监听器 */
-export const startListener: () => boolean;
+/**
+ * 启动/停止 mihomo 监听器。
+ * startListener 新内核返回 JSON 状态字符串（{"ok":true/false,"reason":"...","mixedPort":7890}）；
+ * 旧预编译内核返回 boolean。调用方两种都要兼容。
+ */
+export const startListener: () => boolean | string;
 export const stopListener: () => void;
 
 /** Register the per-socket protection callback in the VPN extension process. */

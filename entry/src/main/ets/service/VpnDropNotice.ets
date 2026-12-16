@@ -7,6 +7,7 @@
 import { common, WantAgent, wantAgent } from '@kit.AbilityKit';
 import { notificationManager } from '@kit.NotificationKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { I18n } from 'proxy_core';
 
 const TAG = 'VpnDropNotice';
 const NOTICE_ID = 20261111;
@@ -28,9 +29,9 @@ export async function publishVpnDropNotice(context: common.Context, reason: stri
       content: {
         notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
         normal: {
-          title: 'VPN 连接已中断',
+          title: I18n.t('vpn_drop_title'),
           text: reason,
-          additionalText: '点此恢复'
+          additionalText: I18n.t('vpn_drop_action')
         }
       },
       wantAgent: agent

@@ -13,7 +13,7 @@ import { showClashToast } from '../common/ClashPopup';
 // - 关闭单条/全部是用户显式操作，成功后才收缩本地列表；失败只提示错误，不动列表。
 
 import { immersiveDestinationTitle } from '../common/ImmersiveDestinationTitle';
-import { ClashClient, ClashClientState, ConnectionInfo, RpcMethod } from 'proxy_core';
+import { ClashClient, ClashClientState, ConnectionInfo, I18n, RpcMethod } from 'proxy_core';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { isOwnVpnActive } from '../service/VpnNetworkStatus';
 import { maskHost } from '../service/DiagSanitize';
@@ -77,7 +77,7 @@ export struct ConnectionsPage {
     this.kernelConnected = this.client.getState() === ClashClientState.Connected;
     if (!this.kernelConnected) {
       // 内核未连接不是“零连接”：保留上次列表，标记 stale，重连后自动刷新。
-      this.store.failLoad('内核未连接');
+      this.store.failLoad(I18n.t('core_not_connected'));
       this.syncFromStore();
       return;
     }
@@ -95,7 +95,7 @@ export struct ConnectionsPage {
       this.nextRetryAt = 0;
     } catch (error) {
       // 真实连接失败必须展示出来（带时间与重试），但保留上次列表与计数。
-      this.lastError = '连接列表刷新失败: ' + (error as Error).message;
+      this.lastError = I18n.t('connections_refresh_failed', (error as Error).message);
       this.errorAt = this.clockTime();
       this.store.failLoad(this.lastError);
       this.nextRetryAt = Date.now() + 3000;
@@ -105,7 +105,7 @@ export struct ConnectionsPage {
 
   async closeAll(): Promise<void> {
     if (this.client.getState() !== ClashClientState.Connected) {
-      this.toast('内核未连接');
+      this.toast(I18n.t('core_not_connected'));
       return;
     }
     try {
@@ -117,10 +117,10 @@ export struct ConnectionsPage {
       this.errorAt = '';
       this.nextRetryAt = 0;
       this.syncFromStore();
-      this.toast('已关闭全部连接');
+      this.toast(I18n.t('connections_closed_all'));
       await this.refresh();
     } catch (error) {
-      this.lastError = '关闭全部连接失败: ' + (error as Error).message;
+      this.lastError = I18n.t('connections_close_all_failed', (error as Error).message);
       this.errorAt = this.clockTime();
       this.toast(this.lastError);
     }
@@ -128,7 +128,7 @@ export struct ConnectionsPage {
 
   async closeOne(id: string): Promise<void> {
     if (this.client.getState() !== ClashClientState.Connected) {
-      this.toast('内核未连接');
+      this.toast(I18n.t('core_not_connected'));
       return;
     }
     try {
@@ -139,10 +139,10 @@ export struct ConnectionsPage {
         this.expandedId = '';
       }
       this.syncFromStore();
-      this.toast('已关闭该连接');
+      this.toast(I18n.t('connections_closed_one'));
       await this.refresh();
     } catch (error) {
-      this.lastError = '关闭连接失败: ' + (error as Error).message;
+      this.lastError = I18n.t('connections_close_one_failed', (error as Error).message);
       this.errorAt = this.clockTime();
       this.toast(this.lastError);
     }
@@ -159,30 +159,36 @@ export struct ConnectionsPage {
     try {
       const active = await isOwnVpnActive();
       results.push(active === true
-        ? { label: '系统 VPN 网卡', ok: true, detail: '系统已登记本应用 VPN 网卡' }
+        ? { label: I18n.t('diag_check_vpn_interface'), ok: true, detail: I18n.t('diag_vpn_registered') }
         : active === false
-          ? { label: '系统 VPN 网卡', ok: false, detail: '系统未登记本应用 VPN 网卡' }
-          : { label: '系统 VPN 网卡', ok: null, detail: '系统查询失败，状态未知' });
+          ? { label: I18n.t('diag_check_vpn_interface'), ok: false, detail: I18n.t('diag_vpn_unregistered') }
+          : { label: I18n.t('diag_check_vpn_interface'), ok: null, detail: I18n.t('diag_vpn_query_failed') });
     } catch (error) {
-      results.push({ label: '系统 VPN 网卡', ok: null, detail: '查询异常: ' + (error as Error).message });
+      results.push({
+        label: I18n.t('diag_check_vpn_interface'), ok: null,
+        detail: I18n.t('diag_query_error', (error as Error).message)
+      });
     }
     const linked = this.client.getState() === ClashClientState.Connected;
     results.push(linked
-      ? { label: '内核连接', ok: true, detail: 'LocalSocket 已连接' }
-      : { label: '内核连接', ok: false, detail: '内核未连接' });
+      ? { label: I18n.t('diag_check_core'), ok: true, detail: I18n.t('diag_core_connected') }
+      : { label: I18n.t('diag_check_core'), ok: false, detail: I18n.t('core_not_connected') });
     if (linked) {
       try {
         const raw = await this.client.request(RpcMethod.QueryTunnelState, [], 5000);
         const state = JSON.parse(raw) as TunnelStateResponse;
         // 只展示 running 布尔态：profileId 是内部标识，节点名/目的地一律不进诊断。
         results.push(state.running
-          ? { label: '隧道运行', ok: true, detail: '隧道运行中' }
-          : { label: '隧道运行', ok: false, detail: '隧道已停止' });
+          ? { label: I18n.t('diag_check_tunnel'), ok: true, detail: I18n.t('diag_tunnel_running') }
+          : { label: I18n.t('diag_check_tunnel'), ok: false, detail: I18n.t('diag_tunnel_stopped') });
       } catch (error) {
-        results.push({ label: '隧道运行', ok: null, detail: '查询失败: ' + (error as Error).message });
+        results.push({
+          label: I18n.t('diag_check_tunnel'), ok: null,
+          detail: I18n.t('diag_query_failed', (error as Error).message)
+        });
       }
     } else {
-      results.push({ label: '隧道运行', ok: null, detail: '内核未连接，无法查询' });
+      results.push({ label: I18n.t('diag_check_tunnel'), ok: null, detail: I18n.t('diag_tunnel_unavailable') });
     }
     let up = 0;
     let down = 0;
@@ -191,12 +197,12 @@ export struct ConnectionsPage {
       down += item.download;
     });
     results.push({
-      label: '活跃连接',
+      label: I18n.t('diag_check_connections'),
       ok: null,
-      detail: this.items.length + ' 条 · 上行 ' + this.formatBytes(up) + ' / 下行 ' + this.formatBytes(down)
+      detail: I18n.t('diag_connections_summary', this.items.length, this.formatBytes(up), this.formatBytes(down))
     });
     if (this.stale) {
-      results.push({ label: '连接列表', ok: null, detail: '上次结果（刷新失败，可能不是实时）' });
+      results.push({ label: I18n.t('diag_check_connection_list'), ok: null, detail: I18n.t('diag_stale_previous') });
     }
     this.checks = results;
     this.checksAt = this.clockTime();
@@ -207,48 +213,52 @@ export struct ConnectionsPage {
   // 节点服务器地址/IP、规则匹配值等可定位到私密端点的内容。
   async copyReport(): Promise<void> {
     const lines: string[] = [];
-    lines.push('ClashH 诊断（已脱敏，不含节点地址与订阅信息）');
-    lines.push('时间：' + this.clockTime());
-    lines.push('应用版本：v0.2.0');
-    lines.push('内核版本：' + await this.coreVersion());
+    lines.push(I18n.t('diag_report_title'));
+    lines.push(I18n.t('diag_report_time', this.clockTime()));
+    lines.push(I18n.t('diag_report_app_version'));
+    lines.push(I18n.t('diag_report_core_version', await this.coreVersion()));
     const active = await isOwnVpnActive().catch((): boolean | null => null);
-    lines.push('系统 VPN 网卡：' + (active === true ? '已登记' : active === false ? '未登记' : '查询失败'));
-    lines.push('内核连接：' + (this.client.getState() === ClashClientState.Connected ? '已连接' : '未连接'));
+    lines.push(I18n.t('diag_report_vpn_interface',
+      active === true ? I18n.t('diag_report_vpn_registered') :
+        active === false ? I18n.t('diag_report_vpn_unregistered') : I18n.t('diag_report_query_failed')));
+    lines.push(I18n.t('diag_report_core_connection',
+      this.client.getState() === ClashClientState.Connected ?
+        I18n.t('diag_report_core_connected') : I18n.t('diag_report_core_disconnected')));
     let up = 0;
     let down = 0;
     this.items.forEach((item: ConnectionInfo) => {
       up += item.upload;
       down += item.download;
     });
-    lines.push('活跃连接：' + this.items.length + ' 条（上行 ' + this.formatBytes(up) +
-      ' / 下行 ' + this.formatBytes(down) + '）');
+    lines.push(I18n.t('diag_report_connections', this.items.length, this.formatBytes(up), this.formatBytes(down)));
     if (this.stale) {
-      lines.push('连接列表：上次结果（刷新失败，可能不是实时）' + this.lastSuccessText());
+      lines.push(I18n.t('diag_report_connection_list_stale') + this.lastSuccessText());
     }
     this.checks.forEach((check: DiagCheck) => {
-      lines.push('检查·' + check.label + '：' + check.detail);
+      lines.push(I18n.t('diag_report_check', check.label, check.detail));
     });
-    lines.push('最近错误：' + (this.lastError.length > 0 ? this.errorAt + ' ' + this.lastError : '无'));
+    lines.push(I18n.t('diag_report_last_error',
+      this.lastError.length > 0 ? this.errorAt + ' ' + this.lastError : I18n.t('diag_report_none')));
     const report = lines.join(String.fromCharCode(10));
     try {
       const board = pasteboard.getSystemPasteboard();
       await board.setData(pasteboard.createPlainTextData(report));
       this.toast($r('app.string.diag_copy_ok'));
     } catch (error) {
-      this.toast('复制失败: ' + (error as Error).message);
+      this.toast(I18n.t('diag_copy_failed', (error as Error).message));
     }
   }
 
   private async coreVersion(): Promise<string> {
     if (this.client.getState() !== ClashClientState.Connected) {
-      return '内核未连接';
+      return I18n.t('core_not_connected');
     }
     try {
       const raw = await this.client.request(RpcMethod.GetVersion, [], 5000);
       const parsed = JSON.parse(raw) as VersionPayload;
-      return parsed.version ?? '未知';
+      return parsed.version ?? I18n.t('common_unknown');
     } catch (error) {
-      return '查询失败';
+      return I18n.t('diag_report_query_failed');
     }
   }
 
@@ -264,17 +274,17 @@ export struct ConnectionsPage {
     }
     const date = new Date(this.lastSuccessAt);
     const pad = (value: number): string => value < 10 ? '0' + value : String(value);
-    return '（最近成功 ' + pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds()) + '）';
+    return I18n.t('diag_last_success', pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds()));
   }
 
   private emptyTitle(): string {
     if (!this.kernelConnected) {
-      return '内核未连接，无法读取连接列表';
+      return I18n.t('connections_empty_core_down');
     }
     if (this.lastError.length > 0 && !this.loaded) {
-      return '连接列表读取失败，可点击“刷新”重试';
+      return I18n.t('connections_empty_load_failed');
     }
-    return '暂无活跃连接';
+    return I18n.t('connections_empty_none');
   }
 
   private toast(message: string | Resource): void {
@@ -329,7 +339,7 @@ export struct ConnectionsPage {
           if (this.stale && this.items.length > 0) {
             ListItem() {
               Row() {
-                Text('刷新失败，以下为上次结果' + this.lastSuccessText() + '，正在自动重试')
+                Text(I18n.t('connections_stale_banner', this.lastSuccessText()))
                   .fontSize(11).fontColor($r('app.color.text_secondary')).layoutWeight(1)
               }.width('100%')
             }
@@ -346,15 +356,15 @@ export struct ConnectionsPage {
           } else {
             ListItem() {
               Row() {
-                Text('活跃连接 · ' + this.items.length + (this.stale ? ' · 上次结果' : ''))
+                Text(this.stale ? I18n.t('connections_active_header_stale', this.items.length) : I18n.t('connections_active_header', this.items.length))
                   .fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-                Button('刷新', { type: ButtonType.Normal })
+                Button($r('app.string.common_refresh'), { type: ButtonType.Normal })
                   .buttonStyle(ButtonStyleMode.TEXTUAL).height(40)
                   .onClick(() => {
                     this.nextRetryAt = 0;
                     this.refresh();
                   })
-                Button('关闭全部', { type: ButtonType.Normal })
+                Button($r('app.string.connections_close_all'), { type: ButtonType.Normal })
                   .buttonStyle(ButtonStyleMode.TEXTUAL).height(40)
                   .onClick(() => { this.closeAll(); })
               }.width('100%')
@@ -373,7 +383,7 @@ export struct ConnectionsPage {
         .scrollBar(BarState.Off)
       }.width('100%').height('100%').alignItems(HorizontalAlign.Center)
     }
-    .title('连接详情', this.destinationTitle)
+    .title($r('app.string.connections_title'), this.destinationTitle)
     .hideBackButton(false)
     .width('100%').height('100%').backgroundColor($r('app.color.background'))
   }
@@ -397,11 +407,11 @@ export struct ConnectionsPage {
         }.width('100%')
       }, (check: DiagCheck) => check.label)
       if (this.checks.length === 0) {
-        Text('点“运行检查”核对 VPN 网卡、内核与隧道状态；检查只读，不改变连接。')
+        Text($r('app.string.diag_hint'))
           .fontSize(11).fontColor($r('app.color.text_tertiary')).width('100%')
       }
       Row({ space: 8 }) {
-        Button(this.checking ? '检查中…' : $r('app.string.diag_run_checks'))
+        Button(this.checking ? $r('app.string.diag_checking') : $r('app.string.diag_run_checks'))
           .height(32).fontSize(12).type(ButtonType.Capsule).layoutWeight(1)
           .enabled(!this.checking)
           .onClick(() => this.runChecks())
@@ -419,7 +429,7 @@ export struct ConnectionsPage {
   @Builder
   private ErrorCard() {
     Column({ space: 6 }) {
-      Text('最近失败 · ' + this.errorAt).fontSize(11).fontColor($r('app.color.error')).width('100%')
+      Text($r('app.string.connections_recent_failure', this.errorAt)).fontSize(11).fontColor($r('app.color.error')).width('100%')
       Text(this.lastError)
         .fontSize(12).fontColor($r('app.color.text_primary')).width('100%')
       Button($r('app.string.config_retry'))
@@ -450,17 +460,17 @@ export struct ConnectionsPage {
       }.width('100%')
       if (this.expandedId === item.id) {
         Column({ space: 4 }) {
-          this.DetailLine('类型', item.metadata.network.toUpperCase() + ' / ' + item.metadata.type)
-          this.DetailLine('规则', item.rule || 'MATCH')
-          this.DetailLine('匹配值', this.rulePayload(item))
-          this.DetailLine('目标端口', item.metadata.destinationPort || '--')
-          this.DetailLine('进程', item.metadata.process || item.metadata.inboundName || '--')
+          this.DetailLine($r('app.string.connections_detail_type'), item.metadata.network.toUpperCase() + ' / ' + item.metadata.type)
+          this.DetailLine($r('app.string.connections_detail_rule'), item.rule || 'MATCH')
+          this.DetailLine($r('app.string.connections_detail_match'), this.rulePayload(item))
+          this.DetailLine($r('app.string.connections_detail_port'), item.metadata.destinationPort || '--')
+          this.DetailLine($r('app.string.connections_detail_process'), item.metadata.process || item.metadata.inboundName || '--')
           Row({ space: 8 }) {
-            Button('关闭此连接').height(30).fontSize(12).type(ButtonType.Capsule)
+            Button($r('app.string.connections_close_one')).height(30).fontSize(12).type(ButtonType.Capsule)
               .backgroundColor($r('app.color.button_container_background'))
               .fontColor($r('app.color.error'))
               .onClick(() => this.closeOne(item.id))
-            Button('收起').height(30).fontSize(12).type(ButtonType.Capsule)
+            Button($r('app.string.connections_collapse')).height(30).fontSize(12).type(ButtonType.Capsule)
               .backgroundColor($r('app.color.button_container_background'))
               .fontColor($r('app.color.text_primary'))
               .onClick(() => { this.expandedId = ''; })
@@ -469,7 +479,7 @@ export struct ConnectionsPage {
         .width('100%')
         .padding({ top: 8 })
       } else {
-        Text('详情').fontSize(11).fontColor($r('app.color.brand'))
+        Text($r('app.string.connections_details')).fontSize(11).fontColor($r('app.color.brand'))
           .width('100%').textAlign(TextAlign.End)
           .onClick(() => { this.expandedId = item.id; })
       }
@@ -480,7 +490,7 @@ export struct ConnectionsPage {
   }
 
   @Builder
-  private DetailLine(label: string, value: string) {
+  private DetailLine(label: ResourceStr, value: string) {
     Row() {
       Text(label).fontSize(12).fontColor($r('app.color.text_secondary')).width(72)
       Text(value).fontSize(12).fontColor($r('app.color.text_primary')).layoutWeight(1)

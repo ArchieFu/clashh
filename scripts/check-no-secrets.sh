@@ -9,27 +9,28 @@
 # 输出只包含规则编号与相对路径。
 #
 # 用法：
-#   ./scripts/check-no-secrets.sh
+#   ./scripts/check-no-secrets.sh            # 只检查当前跟踪树
+#   ./scripts/check-no-secrets.sh --history  # 额外扫描全部提交（只输出路径/规则，不输出内容）
 #   ./scripts/check-no-secrets.sh --help
-# 退出码：0 通过；1 发现问题；2 环境错误。
+# 退出码：0 通过（历史已知暴露不算失败）；1 发现问题；2 环境错误。
 
 set -euo pipefail
 
+HISTORY=0
 usage() {
-  printf '%s\n' "用法: $0 [--help]"
+  printf '%s\n' "用法: $0 [--history] [--help]"
   printf '%s\n' "只读检查仓库是否包含签名材料/凭据路径或模式；不打印文件内容。"
+  printf '%s\n' "--history: 扫描全部提交；已记录的初始提交 build-profile.json5 暴露只提示、不判失败。"
 }
 
-if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
-  usage
-  exit 0
-fi
-
-if [[ $# -gt 0 ]]; then
-  printf '未知参数: %s\n' "$1" >&2
-  usage >&2
-  exit 2
-fi
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --history) HISTORY=1 ;;
+    --help|-h) usage; exit 0 ;;
+    *) printf '未知参数: %s\n' "$1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
 
 if ! ROOT=$(git rev-parse --show-toplevel 2>/dev/null); then
   printf '错误：当前目录不在 Git 仓库内\n' >&2
@@ -133,6 +134,57 @@ for probe in build-profile.json5 x.p12 x.pfx x.p7b x.cer x.keystore; do
 done
 if [[ $gitignore_bad -eq 0 ]]; then
   info "OK" ".gitignore 已覆盖 build-profile.json5 与常见证书/密钥库后缀"
+fi
+
+# 5) 可选：全历史扫描（只输出规则编号、提交路径，不输出内容）
+if [[ $HISTORY -eq 1 ]]; then
+  printf '\n[5/5] 全历史扫描（--history）\n'
+  revs=$(git rev-list --all)
+  if [[ -z "$revs" ]]; then
+    info "OK" "仓库没有提交，跳过历史扫描"
+  else
+    hist_paths=$(git log --all --pretty=format: --name-only --diff-filter=A -- \
+      ':(top)build-profile.json5' '*.p12' '*.pfx' '*.p7b' '*.cer' '*.keystore' '*.jks' \
+      '.env' '.env.*' 'id_rsa' 'id_dsa' 'id_ecdsa' 'id_ed25519' 2>/dev/null \
+      | sed '/^$/d' | sort -u || true)
+    hist_path_bad=0
+    if [[ -n "$hist_paths" ]]; then
+      while IFS= read -r f; do
+        if [[ "$f" == "build-profile.json5" ]]; then
+          info "HISTORY-KNOWN" "$f（初始提交中的签名配置，处置见 docs/security/signing-credential-rotation.md）"
+        elif [[ "$f" =~ $FORBIDDEN_PATH_RE ]]; then
+          report "HISTORY-SECRET-PATH" "$f"
+          hist_path_bad=$((hist_path_bad + 1))
+        fi
+      done <<< "$hist_paths"
+    fi
+    if [[ $hist_path_bad -eq 0 ]]; then
+      info "OK" "历史提交中未发现已知之外的签名材料路径"
+    fi
+
+    hist_private=$(git grep -I -l -E -e "$PRIVATE_KEY_RE" $revs -- . 2>/dev/null || true)
+    if [[ -n "$hist_private" ]]; then
+      while IFS= read -r hit; do
+        [[ -n "$hit" ]] && report "HISTORY-PRIVATE-KEY" "${hit#*:}"
+      done <<< "$(printf '%s\n' "$hist_private" | sed 's/^[0-9a-f]*://' | sort -u)"
+    else
+      info "OK" "历史提交中未发现 PEM 私钥块"
+    fi
+
+    hist_password=$(git grep -I -l -E -e "$PASSWORD_RE" $revs -- . 2>/dev/null || true)
+    if [[ -n "$hist_password" ]]; then
+      while IFS= read -r path; do
+        [[ -z "$path" ]] && continue
+        if [[ "$path" == "build-profile.json5" ]]; then
+          info "HISTORY-KNOWN" "$path（历史签名口令字段，是否可解密未证实）"
+        else
+          report "HISTORY-SIGNING-PASSWORD" "$path"
+        fi
+      done <<< "$(printf '%s\n' "$hist_password" | sed 's/^[0-9a-f]*://' | sort -u)"
+    else
+      info "OK" "历史提交中未发现签名口令赋值"
+    fi
+  fi
 fi
 
 printf '\n== 结果 ==\n'

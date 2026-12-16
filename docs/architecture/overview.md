@@ -42,7 +42,7 @@ Go 侧通过 `InitializeModule` 向 ArkTS 注册方法。当前与实现对齐�
 
 | 方法 | 说明 |
 | --- | --- |
-| `startListener()` | 启动监听（新增，与 `.d.ts` 对齐） |
+| `startListener()` | 启动监听并探测 mixed 端口；新内核返回 JSON 状态，旧预编译内核返回 boolean |
 | `stopListener()` | 停止监听（新增） |
 | `installSocketProtection(callback)` / `completeSocketProtection(id, confirmed)` | 启用逐连接出站保护并确认结果；失败或超时不继续拨号 |
 | `pauseSocketProtection(vpnGone)` | 停止保护回调，确认系统 VPN 已移除后才解开保护门 |
@@ -110,17 +110,20 @@ UI 与 VPN 服务通过 LocalSocket 通信，协议见 `RpcProtocol.ets`：
 配置加载链路（`ClashVpnAbility.loadProfile`）：
 
 ```
-profiles/{uid}.yaml → parseYaml → 补默认值 → updateConfig(NAPI) → executor.ApplyConfig
+profiles/{uid}.yaml → parseYaml → sanitizeSubscriptionConfig → 补默认值 → updateConfig(NAPI) → executor.ApplyConfig
 ```
 
 补默认值的原则：**能影响连通性的字段不能盲信订阅**。
 
 | 字段 | 策略 |
 | --- | --- |
-| `geox-url` / `geodata-loader` | 缺失时补齐，否则 GEOIP/GEOSITE 规则会触发资源下载或加载器为空 |
-| `tun` | 每次都完整下发，内核会无条件覆盖这几个字段 |
-| `dns` | 只有 `enable === true` 且 `nameserver` 非空才算可用，否则整段替换为内置 DNS |
+| `geox-url` / `geodata-loader` | 一律使用内置 HTTPS 源；`geodata-loader` 缺失时补 `memconservative`，否则 GEOIP/GEOSITE 规则会触发资源下载或加载器为空 |
+| `tun` | 每次都完整下发 `enable/stack/dns-hijack/auto-route/auto-detect-interface`，内核会无条件覆盖这几个字段 |
+| `dns` | 只有 `enable === true` 且 `nameserver` 非空才算可用，否则整段替换为内置 DNS；`dns.listen` 置空 |
 | `sniffer` | 缺失时补默认值 |
+| 入站字段 | `allow-lan`、`bind-address`、`lan-*-ips`、`port`/`socks-port`/`redir-port`/`tproxy-port`、`listeners`、`tunnels`、`ss-config`、`vmess-config`、`tuic-server`、`authentication`、`skip-auth-prefixes` 全部清空；`mixed-port` 只接受本机设置值，否则回落 `7890` |
+
+订阅清洗在两层执行：ArkTS 的 `sanitizeSubscriptionConfig`（`utils/ConfigSanitizer.ts`）与 Go 侧 `handleUpdateConfig` 里的 `sanitizeRuntimeRawConfig`。前者给正常加载路径补默认值，后者兜底其他 RPC/NAPI 入口。
 
 DNS 判定为什么这么严：机场订阅常见两种坑，而节点 server 往往全是域名，DNS 一挂就是整页节点超时。
 
@@ -128,6 +131,8 @@ DNS 判定为什么这么严：机场订阅常见两种坑，而节点 server �
 2. `dns.fallback` 指向境外 DoH —— 境外 IP 必然命中 `fallback-filter`，国内直连不可达时解析要等十几秒。
 
 因此内置 DNS 固定使用 fake-ip + 国内 DoH，并显式配置 `proxy-server-nameserver`：节点域名必须走直连 DNS 解析，否则解析请求会绕回隧道自身形成环回。
+
+`dns.listen` 固定置空：TUN 的 53 端口由内核在进程内劫持（`dns-hijack: any:53`），不需要额外监听端口；留空同时避免订阅在本机或 Wi-Fi 上开出一个无鉴权的解析器。
 
 分享链接（`ShareLinkParser`）另有一条独立约束：机场常用「借用域名做 SNI + 自签证书」，链接里的 `allowInsecure=1` 必须落成 `skip-cert-verify: true`，否则内核严格校验证书会让整组节点握手失败。
 

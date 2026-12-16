@@ -1,6 +1,6 @@
 name: repo-checks
 
-# 只做静态检查：不构建 HAP、不接触签名材料、不需要任何 secret。
+# 静态检查与宿主测试：不构建 HAP、不接触签名材料、不需要任何 secret。
 # 脚本说明见 scripts/check-no-secrets.sh 与 docs/security/signing-credential-rotation.md。
 
 on:
@@ -29,3 +29,51 @@ jobs:
 
       - name: Check for signing material or credentials
         run: bash scripts/check-no-secrets.sh
+
+  history-secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan full history (paths and patterns only)
+        run: bash scripts/check-no-secrets.sh --history
+
+  node-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run tool tests
+        run: node --test tools/*.test.mjs
+
+  go-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache-dependency-path: proxy_core/src/flclash/go.sum
+
+      - name: Fetch pinned kernel source
+        run: ./proxy_core/src/flclash/init_core.sh
+
+      - name: Run Go host tests
+        working-directory: proxy_core/src/flclash
+        run: go test -count=1 . ./tunprobe

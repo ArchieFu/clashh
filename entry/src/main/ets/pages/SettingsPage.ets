@@ -7,7 +7,7 @@ import { preferences } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
 import { i18n } from '@kit.LocalizationKit';
 import { promptAction, window } from '@kit.ArkUI';
-import { ClashClient, ClashClientState, RpcMethod } from 'proxy_core';
+import { ClashClient, ClashClientState, I18n, RpcMethod } from 'proxy_core';
 
 /** 设置分组模型：DNS / 端口 / 国内直连固定在“高级设置”分组内。 */
 interface SettingGroup {
@@ -64,12 +64,12 @@ function SettingsEditorDialog(args: SettingsEditorArgs) {
 
       Divider().width('100%').color($r('app.color.text_tertiary')).opacity(0.22)
       Row({ space: 12 }) {
-        Button('取消', { buttonStyle: ButtonStyleMode.TEXTUAL }).layoutWeight(1).height(48)
+        Button($r('app.string.common_cancel'), { buttonStyle: ButtonStyleMode.TEXTUAL }).layoutWeight(1).height(48)
           .fontColor($r('app.color.text_primary'))
           .onClick(() => args.onCancel())
         Divider().vertical(true).height(20).color($r('app.color.text_tertiary')).opacity(0.35)
           .hitTestBehavior(HitTestMode.None)
-        Button('保存', { buttonStyle: ButtonStyleMode.TEXTUAL }).layoutWeight(1).height(48)
+        Button($r('app.string.common_save'), { buttonStyle: ButtonStyleMode.TEXTUAL }).layoutWeight(1).height(48)
           .fontColor($r('app.color.brand'))
           .onClick(() => args.onSave())
       }.width('100%')
@@ -168,10 +168,10 @@ export struct SettingsPage {
   async pickLanguage(): Promise<void> {
     try {
       const result = await showClashDialog(this.getUIContext(), {
-        title: '选择语言',
+        title: I18n.t('settings_pick_language'),
         buttons: [
-          { text: '跟随系统', color: $r('app.color.brand') },
-          { text: '简体中文', color: $r('app.color.text_primary') },
+          { text: I18n.t('settings_follow_system'), color: $r('app.color.brand') },
+          { text: I18n.t('settings_language_zh'), color: $r('app.color.text_primary') },
           { text: 'English', color: $r('app.color.text_primary') },
         ]
       }, SETTINGS_MODAL_TINT);
@@ -179,7 +179,7 @@ export struct SettingsPage {
       this.language = choices[result.index] ?? 'auto';
       await this.saveKey(KEY_LANGUAGE, this.language);
       i18n.System.setAppPreferredLanguage(this.language === 'auto' ? 'default' : this.language);
-      this.toast('已保存：' + this.languageLabel(this.language));
+      this.toast(I18n.t('settings_language_saved', this.languageLabel(this.language)));
     } catch (error) {
       console.warn('[Settings] 切换语言失败: ' + (error as Error).message);
     }
@@ -188,18 +188,18 @@ export struct SettingsPage {
   async pickTheme(): Promise<void> {
     try {
       const result = await showClashDialog(this.getUIContext(), {
-        title: '选择外观',
+        title: I18n.t('settings_pick_theme'),
         buttons: [
-          { text: '跟随系统', color: $r('app.color.brand') },
-          { text: '浅色', color: $r('app.color.text_primary') },
-          { text: '深色', color: $r('app.color.text_primary') },
+          { text: I18n.t('settings_follow_system'), color: $r('app.color.brand') },
+          { text: I18n.t('settings_theme_light'), color: $r('app.color.text_primary') },
+          { text: I18n.t('settings_theme_dark'), color: $r('app.color.text_primary') },
         ]
       }, SETTINGS_MODAL_TINT);
       const choices: string[] = ['auto', 'light', 'dark'];
       this.theme = choices[result.index] ?? 'auto';
       await this.saveKey(KEY_THEME, this.theme);
       this.applyTheme(this.theme);
-      this.toast('已切换：' + this.themeLabel(this.theme));
+      this.toast(I18n.t('settings_theme_switched', this.themeLabel(this.theme)));
     } catch (error) {
       console.warn('[Settings] 切换外观失败: ' + (error as Error).message);
     }
@@ -230,7 +230,7 @@ export struct SettingsPage {
   private async openEditor(kind: 'dns' | 'port'): Promise<void> {
     if (this.activeEditor !== undefined || this.savingEditor) return;
     const isDns: boolean = kind === 'dns';
-    const label: string = isDns ? 'DNS 设置' : '端口设置';
+    const label: string = isDns ? I18n.t('settings_dns_title') : I18n.t('settings_port_title');
     this.activeEditor = kind;
     this.closeEditorWhenReady = false;
     const generation: number = ++this.editorGeneration;
@@ -238,9 +238,8 @@ export struct SettingsPage {
       const width: Dimension = await this.editorWidth();
       const args: SettingsEditorArgs = {
         title: label,
-        description: isDns ? 'DNS 服务器（多个用逗号分隔，留空使用默认）' :
-          '混合端口（HTTP/SOCKS5 代理端口，范围 1024-65535）',
-        placeholder: isDns ? '如 1.1.1.1, 8.8.8.8' : '7890',
+        description: isDns ? I18n.t('settings_dns_desc') : I18n.t('settings_port_desc'),
+        placeholder: isDns ? I18n.t('settings_dns_placeholder') : '7890',
         value: isDns ? this.dnsInput : this.portInput,
         numeric: !isDns,
         width: typeof width === 'number' ? width : '100%',
@@ -282,7 +281,7 @@ export struct SettingsPage {
     } catch (error) {
       this.finishEditor(generation);
       console.error('[Settings] 打开' + label + '失败: ' + (error as Error).message);
-      this.toast('无法打开' + label);
+      this.toast(I18n.t('settings_open_failed', label));
     }
   }
 
@@ -298,13 +297,13 @@ export struct SettingsPage {
     this.savingEditor = true;
     try {
       if (!(await this.saveKey(KEY_DNS, value))) {
-        this.toast('DNS 保存失败，请重试');
+        this.toast(I18n.t('settings_dns_save_failed'));
         return;
       }
       this.customDns = value;
       this.closeEditor();
       await this.applyCoreSettings();
-      this.toast(this.customDns === '' ? '已恢复默认 DNS' : 'DNS 已保存');
+      this.toast(this.customDns === '' ? I18n.t('settings_dns_reset') : I18n.t('settings_dns_saved'));
     } finally {
       this.savingEditor = false;
     }
@@ -321,19 +320,19 @@ export struct SettingsPage {
     const value = this.portInput.trim();
     const port = Number(value);
     if (!/^[0-9]{4,5}$/.test(value) || port < 1024 || port > 65535) {
-      this.toast('端口无效（需 1024-65535）');
+      this.toast(I18n.t('settings_port_invalid'));
       return;
     }
     this.savingEditor = true;
     try {
       if (!(await this.saveKey(KEY_PORT, port))) {
-        this.toast('端口保存失败，请重试');
+        this.toast(I18n.t('settings_port_save_failed'));
         return;
       }
       this.mixedPort = String(port);
       this.closeEditor();
       await this.applyCoreSettings();
-      this.toast('端口已保存：' + this.mixedPort);
+      this.toast(I18n.t('settings_port_saved', this.mixedPort));
     } finally {
       this.savingEditor = false;
     }
@@ -362,9 +361,9 @@ export struct SettingsPage {
   showAbout(): void {
     try {
       showClashDialog(this.getUIContext(), {
-        title: '关于 ClashH',
-        message: 'ClashH v0.2.0\n基于 mihomo 内核\n仅供学习研究',
-        buttons: [{ text: '关闭', color: $r('app.color.brand') }]
+        title: I18n.t('settings_about_title'),
+        message: I18n.t('settings_about_message'),
+        buttons: [{ text: I18n.t('common_close'), color: $r('app.color.brand') }]
       }, SETTINGS_MODAL_TINT).catch((error: Error) => {
         console.warn('[Settings] 显示关于对话框失败: ' + error.message);
       });
@@ -378,11 +377,11 @@ export struct SettingsPage {
     const previousValue = this.domesticDirect;
     this.domesticDirect = !this.domesticDirect;
     await this.saveKey(KEY_DOMESTIC_DIRECT, this.domesticDirect);
-    const label = this.domesticDirect ? '已开启国内直连规则' : '已关闭国内直连规则';
+    const label = this.domesticDirect ? I18n.t('settings_domestic_enabled') : I18n.t('settings_domestic_disabled');
     const inactiveMode = this.runtimeMode === 'global' || this.runtimeMode === 'direct';
-    const modeHint = inactiveMode ? '；当前全局/直连模式下不生效' : '；仅规则模式生效';
+    const modeHint = inactiveMode ? I18n.t('settings_domestic_inactive') : I18n.t('settings_domestic_rule_only');
     if (this.client.getState() !== ClashClientState.Connected) {
-      this.toast(label + modeHint + '，连接后生效');
+      this.toast(I18n.t('settings_domestic_connect_later', label, modeHint));
       return;
     }
     try {
@@ -392,7 +391,7 @@ export struct SettingsPage {
     } catch (error) {
       this.domesticDirect = previousValue;
       await this.saveKey(KEY_DOMESTIC_DIRECT, previousValue);
-      this.toast('应用失败: ' + (error as Error).message);
+      this.toast(I18n.t('settings_apply_failed', (error as Error).message));
     }
   }
 
@@ -406,7 +405,7 @@ export struct SettingsPage {
         dns: this.customDns
       })]);
     } catch (error) {
-      this.toast('应用到内核失败: ' + (error as Error).message);
+      this.toast(I18n.t('settings_apply_core_failed', (error as Error).message));
     }
   }
 
@@ -419,22 +418,22 @@ export struct SettingsPage {
   }
 
   languageLabel(lang: string): string {
-    if (lang === 'zh-CN') return '简体中文';
+    if (lang === 'zh-CN') return I18n.t('settings_language_zh');
     if (lang === 'en-US') return 'English';
-    return '跟随系统';
+    return I18n.t('settings_follow_system');
   }
 
   themeLabel(theme: string): string {
-    if (theme === 'light') return '浅色';
-    if (theme === 'dark') return '深色';
-    return '跟随系统';
+    if (theme === 'light') return I18n.t('settings_theme_light');
+    if (theme === 'dark') return I18n.t('settings_theme_dark');
+    return I18n.t('settings_follow_system');
   }
 
   domesticDirectValue(): string {
     if (this.runtimeMode === 'global' || this.runtimeMode === 'direct') {
-      return '当前模式无效';
+      return I18n.t('settings_domestic_current_invalid');
     }
-    return '规则模式有效';
+    return I18n.t('settings_domestic_rule_valid');
   }
 
   // DNS / 端口 / 国内直连统一归入“高级设置”组，工具页其他子页不再重复这些入口。
@@ -442,20 +441,20 @@ export struct SettingsPage {
     return [
       {
         title: $r('app.string.settings_group_general'), items: [
-          { icon: $r('sys.symbol.globe_and_keyboard'), title: '语言', value: this.languageLabel(this.language), action: 'language' },
-          { icon: $r('sys.symbol.paintbrush_fill'), title: '外观', value: this.themeLabel(this.theme), action: 'theme' },
+          { icon: $r('sys.symbol.globe_and_keyboard'), title: I18n.t('settings_item_language'), value: this.languageLabel(this.language), action: 'language' },
+          { icon: $r('sys.symbol.paintbrush_fill'), title: I18n.t('settings_item_theme'), value: this.themeLabel(this.theme), action: 'theme' },
         ]
       },
       {
         title: $r('app.string.settings_group_advanced'), items: [
-          { icon: $r('sys.symbol.wifi_router_fill'), title: 'DNS 设置', value: this.customDns === '' ? '默认' : this.customDns, action: 'dns' },
-          { icon: $r('sys.symbol.connection'), title: '端口设置', value: this.mixedPort, action: 'port' },
-          { icon: $r('sys.symbol.network_acceleration'), title: '国内直连规则', value: this.domesticDirect ? this.domesticDirectValue() : '关闭', action: 'domestic' },
+          { icon: $r('sys.symbol.wifi_router_fill'), title: I18n.t('settings_item_dns'), value: this.customDns === '' ? I18n.t('settings_default') : this.customDns, action: 'dns' },
+          { icon: $r('sys.symbol.connection'), title: I18n.t('settings_item_port'), value: this.mixedPort, action: 'port' },
+          { icon: $r('sys.symbol.network_acceleration'), title: I18n.t('settings_item_domestic'), value: this.domesticDirect ? this.domesticDirectValue() : I18n.t('settings_off'), action: 'domestic' },
         ]
       },
       {
         title: $r('app.string.settings_group_about'), items: [
-          { icon: $r('sys.symbol.info_circle_fill'), title: '关于', value: 'v0.2.0', action: 'about' },
+          { icon: $r('sys.symbol.info_circle_fill'), title: I18n.t('about_title'), value: 'v0.2.0', action: 'about' },
         ]
       },
     ];

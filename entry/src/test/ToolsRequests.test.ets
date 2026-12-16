@@ -1,4 +1,5 @@
 import { describe, it, expect } from '@ohos/hypium';
+import { I18n, I18nResolver } from 'proxy_core';
 import {
   batchHealthCheckTimeoutMs,
   ConnectionListStore,
@@ -85,7 +86,26 @@ function connectionsJson(ids: string[], uploadTotal: number, downloadTotal: numb
     ',"downloadTotal":' + downloadTotal + '}';
 }
 
+const testI18nResolver: I18nResolver = (name: string, arg1?: string | number, arg2?: string | number,
+  arg3?: string | number, arg4?: string | number): string => {
+  const args: string[] = [];
+  if (arg1 !== undefined) {
+    args.push(String(arg1));
+  }
+  if (arg2 !== undefined) {
+    args.push(String(arg2));
+  }
+  if (arg3 !== undefined) {
+    args.push(String(arg3));
+  }
+  if (arg4 !== undefined) {
+    args.push(String(arg4));
+  }
+  return args.length === 0 ? name : name + '(' + args.join(',') + ')';
+};
+
 export default function toolsRequestsTests(): void {
+  I18n.setResolver(testI18nResolver);
   describe('ChangeProxyResult', () => {
     // 内核成功返回空串（VpnAbility 转成 {"status":"ok"}）；明确 ok/success 才算成功。
     it('acceptsEmptyAndExplicitOk', 0, () => {
@@ -102,14 +122,14 @@ export default function toolsRequestsTests(): void {
       expectThrows(() => parseChangeProxyResult('{"status":"error","error":"group not found"}'), 'group not found');
       expectThrows(() => parseChangeProxyResult('{"status":"failed","message":"proxy not exist"}'), 'proxy not exist');
       // status 缺失且无详情时给出可诊断的兜底文案。
-      expectThrows(() => parseChangeProxyResult('{"foo":"bar"}'), '内核未确认切换结果');
+      expectThrows(() => parseChangeProxyResult('{"foo":"bar"}'), 'proxy_switch_unconfirmed');
     });
 
     it('rejectsUnparseableAndNonObjectPayload', 0, () => {
-      expectThrows(() => parseChangeProxyResult('not-json'), '无法解析');
-      expectThrows(() => parseChangeProxyResult('123'), '异常');
-      expectThrows(() => parseChangeProxyResult('null'), '异常');
-      expectThrows(() => parseChangeProxyResult('[]'), '内核未确认切换结果');
+      expectThrows(() => parseChangeProxyResult('not-json'), 'proxy_switch_unparseable');
+      expectThrows(() => parseChangeProxyResult('123'), 'proxy_switch_abnormal');
+      expectThrows(() => parseChangeProxyResult('null'), 'proxy_switch_abnormal');
+      expectThrows(() => parseChangeProxyResult('[]'), 'proxy_switch_unconfirmed');
     });
   });
 
@@ -225,10 +245,10 @@ export default function toolsRequestsTests(): void {
 
   describe('RequestHistoryStore', () => {
     it('parsesNewestFirstAndCapsAtKernelLimit', 0, () => {
-      expectThrows(() => parseRequestHistory(''), '内核未返回请求记录');
-      expectThrows(() => parseRequestHistory('EOF'), '内核未返回请求记录');
-      expectThrows(() => parseRequestHistory('{}'), '不是数组');
-      expectThrows(() => parseRequestHistory('bad-json'), '无法解析');
+      expectThrows(() => parseRequestHistory(''), 'requests_no_response');
+      expectThrows(() => parseRequestHistory('EOF'), 'requests_no_response');
+      expectThrows(() => parseRequestHistory('{}'), 'requests_not_array');
+      expectThrows(() => parseRequestHistory('bad-json'), 'requests_bad_format');
 
       const two = parseRequestHistory(requestList(['old', 'new']));
       expect(two.length).assertEqual(2);
@@ -271,7 +291,7 @@ export default function toolsRequestsTests(): void {
       store.applyLoad(requestList(['a', 'b', 'c']), 1000);
       const successAt = store.state.lastSuccessAt;
       store.beginLoad();
-      expectThrows(() => store.applyLoad('short', 2000), '无法解析');
+      expectThrows(() => store.applyLoad('short', 2000), 'requests_bad_format');
       store.failLoad('读取请求记录失败: rpc timeout');
       expect(store.state.records.length).assertEqual(3);
       expect(store.state.total).assertEqual(3);
@@ -319,10 +339,10 @@ export default function toolsRequestsTests(): void {
       expect(bare.connections.length).assertEqual(1);
       expect(bare.uploadTotal).assertEqual(0);
 
-      expectThrows(() => parseConnections(''), '内核未返回连接列表');
-      expectThrows(() => parseConnections('{"connections":1}'), '缺少 connections');
-      expectThrows(() => parseConnections('{}'), '缺少 connections');
-      expectThrows(() => parseConnections('bad-json'), '无法解析');
+      expectThrows(() => parseConnections(''), 'connections_no_response');
+      expectThrows(() => parseConnections('{"connections":1}'), 'connections_missing_list');
+      expectThrows(() => parseConnections('{}'), 'connections_missing_list');
+      expectThrows(() => parseConnections('bad-json'), 'connections_bad_format');
     });
 
     // 刷新失败/内核未连接：连接数与列表归零是错误行为，必须保留上次快照。

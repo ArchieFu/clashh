@@ -13,18 +13,24 @@
 // 因此同一份代码既跑在设备上也跑在宿主单测里，行为完全一致。
 //
 // 读写路径的约束（客户端与服务端必须一致）：
-//   * 单帧上限 RPC_MAX_FRAME_BYTES = 1 MiB；
-//   * 解码缓冲上限 RPC_MAX_BUFFER_BYTES = 2 MiB；
+//   * 单帧上限 RPC_MAX_FRAME_BYTES = 8 MiB；
+//   * 解码缓冲上限 RPC_MAX_BUFFER_BYTES = 16 MiB；
 //   * 超限时抛 RpcFrameError 并重置内部缓冲；调用方必须断开该连接，
 //     因为此时无法证明后续 0x0A 不是超长 payload 的一部分，不能安全重新同步。
+//
+// 8 MiB 的依据：大订阅的 getProxies 响应、连接数很高时的 getConnections、
+// 以及 1000 条上限的 getRequestList 都可能超过早期 1 MiB 的限制；本机 LocalSocket
+// 不跨进程暴露，放宽上限不会扩大攻击面。
 
+
+import { I18n } from '../common/I18n';
 
 /** 帧分隔符：单个 LF（0x0A）。 */
 export const RPC_FRAME_DELIMITER: number = 0x0A;
-/** 单帧字节上限（1 MiB）：超过即协议错误，连接必须断开。 */
-export const RPC_MAX_FRAME_BYTES: number = 1024 * 1024;
-/** 单连接未分帧字节上限（2 MiB）：迟迟收不到分隔符时防止无限缓冲。 */
-export const RPC_MAX_BUFFER_BYTES: number = 2 * 1024 * 1024;
+/** 单帧字节上限（8 MiB）：超过即协议错误，连接必须断开。 */
+export const RPC_MAX_FRAME_BYTES: number = 8 * 1024 * 1024;
+/** 单连接未分帧字节上限（16 MiB）：迟迟收不到分隔符时防止无限缓冲。 */
+export const RPC_MAX_BUFFER_BYTES: number = 16 * 1024 * 1024;
 
 /** 分帧协议错误码。 */
 export enum RpcFrameErrorCode {
@@ -151,8 +157,8 @@ export class RpcFrameDecoder {
   private fail(code: RpcFrameErrorCode, bufferedBytes: number): RpcFrameError {
     this.length = 0;
     const limit: number = code === RpcFrameErrorCode.BufferOverflow ? RPC_MAX_BUFFER_BYTES : RPC_MAX_FRAME_BYTES;
-    const label: string = code === RpcFrameErrorCode.BufferOverflow ? '未分帧缓冲' : '单帧';
-    return new RpcFrameError(code, 'RPC ' + label + '超过 ' + String(limit) + ' 字节上限', bufferedBytes);
+    const label: string = I18n.t(code === RpcFrameErrorCode.BufferOverflow ? 'rpc_buffer_label' : 'rpc_frame_label');
+    return new RpcFrameError(code, I18n.t('rpc_limit_exceeded', label, limit), bufferedBytes);
   }
 }
 

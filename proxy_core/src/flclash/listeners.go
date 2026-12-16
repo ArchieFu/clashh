@@ -5,8 +5,12 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
+	"net"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/metacubex/mihomo/adapter/inbound"
 	"github.com/metacubex/mihomo/listener"
@@ -27,15 +31,50 @@ func coreIsRunning() bool {
 	return coreRunning.Load()
 }
 
+type listenerStatus struct {
+	OK        bool   `json:"ok"`
+	Reason    string `json:"reason,omitempty"`
+	MixedPort int    `json:"mixedPort,omitempty"`
+}
+
+func listenerStatusJSON(ok bool, reason string, mixedPort int) string {
+	data, err := json.Marshal(listenerStatus{OK: ok, Reason: reason, MixedPort: mixedPort})
+	if err != nil {
+		return `{"ok":false,"reason":"监听器状态序列化失败"}`
+	}
+	return string(data)
+}
+
 // handleStartListener：启动代理监听器（HTTP/SOCKS/Redir/TProxy/Mixed/自定义入站/SS/Vmess/Tuic）。
-func handleStartListener() bool {
+// 返回 JSON 状态；不能只看“函数返回了”就认为端口可用。
+func handleStartListener() string {
 	runLock.Lock()
 	defer runLock.Unlock()
 
+	cfg := getCurrentConfig()
+	if cfg == nil {
+		coreRunning.Store(false)
+		closeProxyListenersLocked()
+		return listenerStatusJSON(false, "配置尚未加载", 0)
+	}
 	coreRunning.Store(true)
 	updateListenersLocked(true)
+
+	// Mixed 端口是应用/系统代理实际使用的入口；探测一次本机 TCP，
+	// 避免绑定失败后仍向 UI 报告“已连接”。探测连接立即关闭，不做任何协议交互。
+	port := cfg.General.MixedPort
+	if port > 0 {
+		conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), 2*time.Second)
+		if err != nil {
+			coreRunning.Store(false)
+			closeProxyListenersLocked()
+			log.Errorln("[Listener] mixed 端口 %d 未监听: %s", port, err.Error())
+			return listenerStatusJSON(false, fmt.Sprintf("mixed 端口 %d 未监听", port), port)
+		}
+		_ = conn.Close()
+	}
 	log.Infoln("[Listener] 代理监听器已启动")
-	return true
+	return listenerStatusJSON(true, "", port)
 }
 
 // handleStopListener：停止代理监听器，保留 TUN（由 StopTun 负责）。

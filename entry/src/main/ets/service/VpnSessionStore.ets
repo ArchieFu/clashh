@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { fileIo } from '@kit.CoreFileKit';
 
 export interface VpnSessionIntent {
@@ -35,9 +36,23 @@ export class VpnSessionStore {
       file = await fileIo.open(tempPath,
         fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
       await fileIo.write(file.fd, JSON.stringify(intent));
+      await fileIo.fsync(file.fd);
       await fileIo.close(file);
       file = undefined;
-      await fileIo.rename(tempPath, this.path);
+      try {
+        await fileIo.rename(tempPath, this.path);
+      } catch (error) {
+        // 个别文件系统不允许 rename 覆盖已有文件：退回“先删旧文件再改名”。
+        if ((error as BusinessError).code !== 13900015) {
+          throw error as Error;
+        }
+        try {
+          await fileIo.unlink(this.path);
+        } catch (unlinkError) {
+          // 目标不存在时 unlink 会失败，继续尝试 rename 即可。
+        }
+        await fileIo.rename(tempPath, this.path);
+      }
     } finally {
       if (file) {
         await fileIo.close(file);

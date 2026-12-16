@@ -3,13 +3,14 @@ import { showClashToast, showClashDialog } from '../common/ClashPopup';
 // 功能：订阅列表、扫码/链接/文件导入、新建、启用/更新/删除
 
 import { immersiveDestinationTitle, immersiveRootTitle, observeDestinationVisibility, ROOT_TITLE_HEIGHT } from '../common/ImmersiveDestinationTitle';
-import { ClashClient, Profile, ProfileType } from 'proxy_core';
+import { ClashClient, I18n, Profile, ProfileType } from 'proxy_core';
 import { SymbolGlyphModifier } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { scanBarcode, scanCore } from '@kit.ScanKit';
 import { picker } from '@kit.CoreFileKit';
 import { abilityAccessCtrl, common } from '@kit.AbilityKit';
 import { ProfileRepository, ProfileStoreData } from '../service/ProfileRepository';
+import { VpnControlService, VpnStopResult } from '../service/VpnControlService';
 import { inspectSubscriptionUrl, isHttpSubscription, normalizeProfileInput, shouldRestoreCurrentProfile } from '../service/ProfileInput';
 import { isShareLinkPayload, ShareLinkConvertError } from '../service/ShareLinkParser';
 import { ensureCoreProfile } from '../service/CoreSession';
@@ -92,7 +93,7 @@ export struct ConfigurationPage {
   async scanQR(): Promise<void> {
     try {
       if (!canIUse('SystemCapability.Multimedia.Scan.Core')) {
-        this.toast('当前设备不支持系统扫码服务');
+        this.toast(I18n.t('config_scan_unsupported'));
         return;
       }
       const options: scanBarcode.ScanOptions = {
@@ -104,7 +105,7 @@ export struct ConfigurationPage {
       const permissionResult = await abilityAccessCtrl.createAtManager()
         .requestPermissionsFromUser(ctx, ['ohos.permission.CAMERA']);
       if (permissionResult.authResults[0] !== 0) {
-        this.toast('需要相机权限才能扫码');
+        this.toast(I18n.t('config_camera_required'));
         return;
       }
       if (canIUse('SystemCapability.Multimedia.Scan.ScanBarcode')) {
@@ -112,16 +113,16 @@ export struct ConfigurationPage {
         const url = this.parseScanResult(result.originalValue);
         if (url) {
           this.urlInput = url;
-          this.toast('已识别，点击“导入”完成添加');
+          this.toast(I18n.t('config_scan_recognized'));
         } else {
-          this.toast('未识别到有效的订阅或节点链接');
+          this.toast(I18n.t('config_scan_invalid'));
         }
       } else {
-        this.toast('当前设备不支持系统扫码服务');
+        this.toast(I18n.t('config_scan_unsupported'));
       }
     } catch (e) {
       const err = e as BusinessError;
-      this.toast('扫码失败: ' + err.message);
+      this.toast(I18n.t('config_scan_failed', err.message));
     }
   }
 
@@ -129,12 +130,12 @@ export struct ConfigurationPage {
   async importFromUrl(): Promise<void> {
     const value = normalizeProfileInput(this.urlInput);
     if (!value) {
-      this.toast('请输入或扫码获取链接');
+      this.toast(I18n.t('config_enter_link'));
       return;
     }
     const subscription = isHttpSubscription(value);
     if (!subscription && !isShareLinkPayload(value)) {
-      this.toast('无法识别：请填写订阅地址或节点分享链接');
+      this.toast(I18n.t('config_unrecognized_link'));
       return;
     }
     let allowInsecureHttp = false;
@@ -143,9 +144,9 @@ export struct ConfigurationPage {
       if (!urlInfo.valid) {
         if (!urlInfo.secure && urlInfo.host.length > 0) {
           // http 只在用户明确确认风险后才放行，不做静默降级。
-          const riskConfirmed = await this.confirm('该订阅地址使用 http 明文传输，订阅凭据可能被窃听。仍要继续吗？');
+          const riskConfirmed = await this.confirm(I18n.t('config_http_risk_import'));
           if (!riskConfirmed) {
-            this.toast('已取消导入');
+            this.toast(I18n.t('config_import_cancelled'));
             return;
           }
           allowInsecureHttp = true;
@@ -161,7 +162,7 @@ export struct ConfigurationPage {
       const profile = subscription
         ? await repository.importFromUrl(value, allowInsecureHttp)
         : await repository.importFromShareLinks(value);
-      await this.activateProfile(profile.uid, '已导入并启用: ' + profile.name);
+      await this.activateProfile(profile.uid, I18n.t('config_import_enabled', profile.name));
       this.urlInput = '';
     } catch (e) {
       this.showImportFailure(e as Error);
@@ -177,7 +178,7 @@ export struct ConfigurationPage {
       const result = await documentPicker.select({ maxSelectNumber: 1 });
       if (result.length > 0) {
         const profile = await this.getRepository().importFromFile(result[0]);
-        await this.activateProfile(profile.uid, '已导入并启用: ' + profile.name);
+        await this.activateProfile(profile.uid, I18n.t('config_import_enabled', profile.name));
         await this.refresh();
       }
     } catch (e) {
@@ -186,7 +187,7 @@ export struct ConfigurationPage {
   }
 
   async useProfile(uid: string): Promise<void> {
-    await this.activateProfile(uid, '已启用');
+    await this.activateProfile(uid, I18n.t('config_enabled'));
   }
 
   /**
@@ -232,13 +233,13 @@ export struct ConfigurationPage {
       const lines: string[] = [];
       for (let i = 0; i < error.errors.length; i++) {
         const item = error.errors[i];
-        const scheme = item.scheme.length > 0 ? item.scheme : '未知协议';
-        const prefix = item.line > 0 ? `第 ${item.line} 条（${scheme}）：` : '';
+        const scheme = item.scheme.length > 0 ? item.scheme : I18n.t('config_unknown_scheme');
+        const prefix = item.line > 0 ? I18n.t('config_line_prefix', item.line, scheme) : '';
         lines.push(prefix + item.reason);
       }
-      return `有 ${error.errors.length} 条分享链接无法解析：\n` + lines.join('\n');
+      return I18n.t('config_import_share_errors', error.errors.length) + lines.join('\n');
     }
-    return error.message.length > 0 ? error.message : '未知错误';
+    return error.message.length > 0 ? error.message : I18n.t('config_unknown_error');
   }
 
   /** 导入失败用对话框展示完整原因（含逐条分享链接错误），toast 放不下多行文本。 */
@@ -247,25 +248,25 @@ export struct ConfigurationPage {
     console.error('[ConfigurationPage] 导入失败: ' + message);
     try {
       showClashDialog(this.getUIContext(), {
-        title: '导入失败',
+        title: I18n.t('config_import_failed_title'),
         message: message,
-        buttons: [{ text: '知道了', color: '#E84026' }]
+        buttons: [{ text: I18n.t('config_got_it'), color: '#E84026' }]
       }).catch(() => {});
     } catch (dialogError) {
-      this.toast('导入失败: ' + message);
+      this.toast(I18n.t('config_import_failed_toast', message));
     }
   }
 
   private showActivationFailure(message: string, hadPrevious: boolean): void {
-    const hint = hadPrevious ? '已保留原配置。' : '配置已保存，可稍后在列表中重试启用。';
+    const hint = hadPrevious ? I18n.t('config_activation_kept_previous') : I18n.t('config_activation_saved');
     try {
       showClashDialog(this.getUIContext(), {
-        title: '启用失败',
+        title: I18n.t('config_activation_failed_title'),
         message: message + '\n' + hint,
-        buttons: [{ text: '知道了', color: '#E84026' }]
+        buttons: [{ text: I18n.t('config_got_it'), color: '#E84026' }]
       }).catch(() => {});
     } catch (dialogError) {
-      this.toast('启用失败: ' + message);
+      this.toast(I18n.t('config_activation_failed_toast', message));
     }
   }
 
@@ -276,9 +277,9 @@ export struct ConfigurationPage {
       const urlInfo = inspectSubscriptionUrl(profileUrl);
       if (!urlInfo.valid) {
         if (!urlInfo.secure && urlInfo.host.length > 0) {
-          const riskConfirmed = await this.confirm('该订阅地址使用 http 明文传输，订阅凭据可能被窃听。仍要继续更新吗？');
+          const riskConfirmed = await this.confirm(I18n.t('config_http_risk_update'));
           if (!riskConfirmed) {
-            this.toast('已取消更新');
+            this.toast(I18n.t('config_update_cancelled'));
             return;
           }
           allowInsecureHttp = true;
@@ -292,7 +293,7 @@ export struct ConfigurationPage {
       await this.getRepository().update(profile, allowInsecureHttp);
     } catch (e) {
       console.error('[ConfigurationPage] 更新订阅失败:', (e as Error).message);
-      this.toast('更新失败: ' + (e as Error).message);
+      this.toast(I18n.t('config_update_failed', (e as Error).message));
       return;
     }
     // 文件已经更新成功，重新加载失败不应被误报成“更新失败”，否则用户可能重复下载覆盖。
@@ -306,18 +307,34 @@ export struct ConfigurationPage {
       }
     }
     await this.refresh();
-    this.toast(reloadError.length > 0 ? '订阅已更新，但重新加载失败: ' + reloadError : '已更新');
+    this.toast(reloadError.length > 0 ? I18n.t('config_updated_reload_failed', reloadError) : I18n.t('config_updated'));
   }
 
   async deleteProfile(profile: Profile): Promise<void> {
-    const confirmed = await this.confirm('删除 ' + profile.name + '?');
+    const confirmed = await this.confirm(I18n.t('config_delete_confirm', profile.name));
     if (!confirmed) return;
     try {
+      if (profile.uid === this.currentUid) {
+        // 删除当前配置前必须先停止 VPN，否则内核会继续使用已删除的 YAML。
+        const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+        let result: VpnStopResult;
+        try {
+          result = await VpnControlService.stop(context);
+        } catch (error) {
+          this.toast(I18n.t('config_stop_vpn_failed', (error as Error).message));
+          return;
+        }
+        result.warnings.forEach((warning: string) => this.toast(warning));
+        if (!result.confirmed) {
+          this.toast(I18n.t('config_vpn_not_confirmed'));
+          return;
+        }
+      }
       await this.getRepository().delete(profile);
       await this.refresh();
-      this.toast('已删除');
+      this.toast(I18n.t('config_deleted'));
     } catch (error) {
-      this.toast('删除失败: ' + (error as Error).message);
+      this.toast(I18n.t('config_delete_failed', (error as Error).message));
     }
   }
 
@@ -344,9 +361,9 @@ export struct ConfigurationPage {
       const urlInfo = inspectSubscriptionUrl(this.editingUrl);
       if (!urlInfo.valid) {
         if (!urlInfo.secure && urlInfo.host.length > 0) {
-          const riskConfirmed = await this.confirm('该订阅地址使用 http 明文传输，订阅凭据可能被窃听。仍要继续吗？');
+          const riskConfirmed = await this.confirm(I18n.t('config_http_risk_import'));
           if (!riskConfirmed) {
-            this.toast('已取消修改');
+            this.toast(I18n.t('config_edit_cancelled'));
             return;
           }
           allowInsecureHttp = true;
@@ -361,10 +378,10 @@ export struct ConfigurationPage {
       await this.getRepository().updateMetadata(
         this.editingUid, this.editingName, this.editingUrl, this.editingDesc, allowInsecureHttp);
       await this.refresh();
-      this.toast('配置详情已保存');
+      this.toast(I18n.t('config_metadata_saved'));
       this.pathStack.pop();
     } catch (error) {
-      this.toast('保存失败: ' + (error as Error).message);
+      this.toast(I18n.t('config_save_failed', (error as Error).message));
     } finally {
       this.savingMetadata = false;
     }
@@ -376,8 +393,8 @@ export struct ConfigurationPage {
         showClashDialog(this.getUIContext(), {
           title: message,
           buttons: [
-            { text: '取消', color: '#666666' },
-            { text: '确定', color: '#E84026' }
+            { text: I18n.t('common_cancel'), color: '#666666' },
+            { text: I18n.t('common_confirm'), color: '#E84026' }
           ]
         }).then((res) => resolve(res.index === 1))
           .catch(() => resolve(false));
@@ -403,12 +420,21 @@ export struct ConfigurationPage {
     }
   }
 
+  profileDesc(profile: Profile): string {
+    const desc: string = profile.desc ?? '';
+    const legacy = desc.match(/^分享链接导入 · (\d+) 个节点$/);
+    if (legacy !== null && legacy.length > 1) {
+      return I18n.t('share_import_desc', Number(legacy[1]));
+    }
+    return desc || this.profileTypeText(profile) + ' · ' + this.updatedText(profile);
+  }
+
   profileTypeText(profile: Profile): string {
-    return profile.type === ProfileType.Remote ? '远程订阅' : '本地配置';
+    return profile.type === ProfileType.Remote ? I18n.t('config_type_remote') : I18n.t('config_type_local');
   }
 
   updatedText(profile: Profile): string {
-    if (!profile.updated) return '未知';
+    if (!profile.updated) return I18n.t('common_unknown');
     const date = new Date(profile.updated);
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');
@@ -427,8 +453,8 @@ export struct ConfigurationPage {
     .hideBackButton(true)
     .hideToolBar(true)
     .menus([
-      { value: '从文件导入', symbolIcon: this.fileImportIcon, action: () => { this.importFromFile(); } },
-      { value: '扫描二维码', symbolIcon: this.qrImportIcon, action: () => { this.scanQR(); } }
+      { value: I18n.t('config_import_file'), symbolIcon: this.fileImportIcon, action: () => { this.importFromFile(); } },
+      { value: I18n.t('config_scan_qr'), symbolIcon: this.qrImportIcon, action: () => { this.scanQR(); } }
     ])
     .navDestination(this.ProfileDestination)
     .width('100%')
@@ -443,12 +469,12 @@ export struct ConfigurationPage {
         ListItem() {
           Column({ space: 0 }) {
             Row({ space: 8 }) {
-              TextInput({ placeholder: '订阅地址或节点分享链接', text: this.urlInput })
+              TextInput({ placeholder: $r('app.string.config_link_placeholder'), text: this.urlInput })
                 .layoutWeight(1).height(44).fontSize(14)
                 .type(InputType.Normal)
-                .accessibilityText('订阅地址或节点分享链接')
+                .accessibilityText($r('app.string.config_link_placeholder'))
                 .onChange((v: string) => { this.urlInput = v; })
-              Button('导入')
+              Button($r('app.string.config_import'))
                 .height(44).fontSize(14).type(ButtonType.Capsule)
                 .enabled(!this.loading)
                 .onClick(() => this.importFromUrl())
@@ -462,7 +488,7 @@ export struct ConfigurationPage {
         if (this.loadError.length > 0 && this.profiles.length === 0) {
           ListItem() {
           Column({ space: 12 }) {
-            Text('配置加载失败').fontSize(14).fontColor($r('app.color.error'))
+            Text($r('app.string.config_load_failed_title')).fontSize(14).fontColor($r('app.color.error'))
             Text(this.loadError).fontSize(12).fontColor($r('app.color.text_tertiary'))
             Button($r('app.string.config_retry'))
               .height(36).fontSize(13).type(ButtonType.Capsule)
@@ -507,11 +533,11 @@ export struct ConfigurationPage {
         Scroll() {
           Column({ space: 12 }) {
             Column({ space: 8 }) {
-              Text('名称')
+              Text($r('app.string.config_detail_name'))
                 .fontSize(12)
                 .fontColor($r('app.color.text_secondary'))
                 .width('100%')
-              TextInput({ placeholder: '配置名称', text: this.editingName })
+              TextInput({ placeholder: $r('app.string.config_name_placeholder'), text: this.editingName })
                 .height(42)
                 .fontSize(14)
                 .onChange((value: string) => { this.editingName = value; })
@@ -523,7 +549,7 @@ export struct ConfigurationPage {
 
             if (this.editingProfile()?.type === ProfileType.Remote) {
               Column({ space: 8 }) {
-                Text('订阅地址')
+                Text($r('app.string.config_subscription_url'))
                   .fontSize(12)
                   .fontColor($r('app.color.text_secondary'))
                   .width('100%')
@@ -532,7 +558,7 @@ export struct ConfigurationPage {
                   .fontSize(13)
                   .type(InputType.Normal)
                   .onChange((value: string) => { this.editingUrl = value; })
-                Text('修改地址后，可在配置列表点击“更新”重新下载订阅。')
+                Text($r('app.string.config_url_hint'))
                   .fontSize(11)
                   .fontColor($r('app.color.text_tertiary'))
                   .width('100%')
@@ -544,11 +570,11 @@ export struct ConfigurationPage {
             }
 
             Column({ space: 8 }) {
-              Text('备注')
+              Text($r('app.string.config_note'))
                 .fontSize(12)
                 .fontColor($r('app.color.text_secondary'))
                 .width('100%')
-              TextArea({ placeholder: '可选', text: this.editingDesc })
+              TextArea({ placeholder: $r('app.string.config_optional'), text: this.editingDesc })
                 .height(88)
                 .fontSize(13)
                 .onChange((value: string) => { this.editingDesc = value; })
@@ -559,9 +585,9 @@ export struct ConfigurationPage {
             .borderRadius(14)
 
             Column() {
-              this.DetailRow('类型', this.editingProfile() ? this.profileTypeText(this.editingProfile() as Profile) : '--')
-              this.DetailRow('文件', this.editingProfile()?.file ?? '--')
-              this.DetailRow('更新时间', this.editingProfile() ? this.updatedText(this.editingProfile() as Profile) : '--')
+              this.DetailRow($r('app.string.config_detail_type'), this.editingProfile() ? this.profileTypeText(this.editingProfile() as Profile) : '--')
+              this.DetailRow($r('app.string.config_detail_file'), this.editingProfile()?.file ?? '--')
+              this.DetailRow($r('app.string.config_detail_updated'), this.editingProfile() ? this.updatedText(this.editingProfile() as Profile) : '--')
             }
             .width('100%')
             .backgroundColor($r('app.color.container_background'))
@@ -578,9 +604,9 @@ export struct ConfigurationPage {
         .align(Alignment.Top)
         .scrollBar(BarState.Off)
       }
-      .title('配置详情', this.destinationTitle)
+      .title($r('app.string.config_detail_title'), this.destinationTitle)
       .menus([{
-        value: this.savingMetadata ? '保存中…' : '保存',
+        value: this.savingMetadata ? I18n.t('config_saving') : I18n.t('common_save'),
         symbolIcon: this.saveIcon,
         isEnabled: !this.savingMetadata,
         action: () => { this.saveProfileMetadata(); }
@@ -593,7 +619,7 @@ export struct ConfigurationPage {
   }
 
   @Builder
-  private DetailRow(label: string, value: string) {
+  private DetailRow(label: ResourceStr, value: string) {
     Row({ space: 12 }) {
       Text(label).fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)
       Text(value)
@@ -618,10 +644,10 @@ export struct ConfigurationPage {
           Row({ space: 6 }) {
             Text(p.name).fontSize(14).fontWeight(FontWeight.Medium).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             if (p.uid === this.currentUid) {
-              Text('当前').fontSize(10).fontColor(Color.White).padding({ left: 6, right: 6, top: 2, bottom: 2 }).backgroundColor($r('app.color.brand')).borderRadius(8)
+              Text($r('app.string.config_current')).fontSize(10).fontColor(Color.White).padding({ left: 6, right: 6, top: 2, bottom: 2 }).backgroundColor($r('app.color.brand')).borderRadius(8)
             }
           }
-          Text(p.desc || this.profileTypeText(p) + ' · ' + this.updatedText(p))
+          Text(this.profileDesc(p))
             .fontSize(11)
             .fontColor($r('app.color.text_tertiary'))
             .maxLines(1)
@@ -630,15 +656,15 @@ export struct ConfigurationPage {
       }
       .layoutWeight(1)
       .onClick(() => this.openProfile(p))
-      Button('更新').height(26).fontSize(11).type(ButtonType.Capsule)
+      Button($r('app.string.config_update')).height(26).fontSize(11).type(ButtonType.Capsule)
         .backgroundColor($r('app.color.button_container_background'))
         .fontColor($r('app.color.text_primary'))
         .enabled(p.type === ProfileType.Remote)
         .onClick(() => this.updateProfile(p))
       if (p.uid !== this.currentUid) {
-        Button('启用').height(26).fontSize(11).type(ButtonType.Capsule).onClick(() => this.useProfile(p.uid))
+        Button($r('app.string.config_enable')).height(26).fontSize(11).type(ButtonType.Capsule).onClick(() => this.useProfile(p.uid))
       }
-      Button('删除').height(26).fontSize(11).type(ButtonType.Capsule)
+      Button($r('app.string.config_delete')).height(26).fontSize(11).type(ButtonType.Capsule)
         .backgroundColor($r('app.color.button_container_background'))
         .fontColor($r('app.color.error'))
         .onClick(() => this.deleteProfile(p))

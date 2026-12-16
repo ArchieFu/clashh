@@ -17,8 +17,9 @@ import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { MonthlyProfileTraffic, MonthlyTrafficGap, MonthlyTrafficSnapshot, keepLatestMonthlySnapshot, readMonthlyTraffic } from './MonthlyTrafficRecorder';
 import {
-  APP_ATTRIBUTION_UNAVAILABLE_REASON,
+  appAttributionUnavailableReason,
   ClashClient,
+  I18n,
   ClashClientState,
   ConnectionInfo,
   FlowSample,
@@ -118,7 +119,7 @@ function emptySessionTrafficState(): SessionTrafficState {
     residualUp: 0, residualDown: 0,
     activeFlows: 0, closedFlows: 0,
     appAttributionAvailable: false,
-    appAttributionReason: APP_ATTRIBUTION_UNAVAILABLE_REASON,
+    appAttributionReason: appAttributionUnavailableReason(),
     attributedUp: 0, attributedDown: 0,
     unattributedUp: 0, unattributedDown: 0,
     stale: false, lastError: '', monthlyStale: false
@@ -351,7 +352,7 @@ export class TrafficSessionService {
       } catch (e) {
         console.warn('[TrafficSessionService] 内核未连接: ' + (e as Error).message);
         // 短错：连接过的保留上次值/未知态，不把流量或月累计归零。
-        this.emitUnavailable('内核未连接: ' + (e as Error).message);
+        this.emitUnavailable(I18n.t('traffic_core_disconnected', (e as Error).message));
         return;
       }
     }
@@ -405,7 +406,7 @@ export class TrafficSessionService {
       });
       if (!resolution) {
         // 会话尚未就绪（锚点/基线暂不可得）：保留上次已知值并标记未知，不归零当月累计。
-        this.emitUnavailable('会话统计尚未就绪');
+        this.emitUnavailable(I18n.t('traffic_session_not_ready'));
         return;
       }
       if (!resolution.anchored) {
@@ -462,7 +463,7 @@ export class TrafficSessionService {
     } catch (e) {
       console.error('[TrafficSessionService] 刷新失败: ' + (e as Error).message);
       // 短错/超时：保留上次会话值与月累计，标记 stale；下次成功刷新自动恢复。
-      this.emitUnavailable('刷新失败: ' + (e as Error).message);
+      this.emitUnavailable(I18n.t('traffic_refresh_failed', (e as Error).message));
     }
   }
 
@@ -491,7 +492,7 @@ export class TrafficSessionService {
       activeFlows: this.ledger.activeFlowCount(),
       closedFlows: this.ledger.closedFlowCount(),
       appAttributionAvailable: this.ledger.seenAppAttribution(),
-      appAttributionReason: APP_ATTRIBUTION_UNAVAILABLE_REASON,
+      appAttributionReason: appAttributionUnavailableReason(),
       attributedUp: attribution.appAttributed.upload,
       attributedDown: attribution.appAttributed.download,
       unattributedUp: attribution.unattributed.upload,

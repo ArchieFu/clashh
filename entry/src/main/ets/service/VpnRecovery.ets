@@ -18,6 +18,7 @@ import {
   clearTransientFormFlags, pushReconnectingToForms, refreshAllCards
 } from './CardStateStore';
 import { cancelVpnDropNotice, publishVpnDropNotice } from './VpnDropNotice';
+import { I18n } from 'proxy_core';
 
 const TAG = 'VpnRecovery';
 
@@ -74,7 +75,7 @@ export async function recoverVpnIfNeeded(context: common.UIAbilityContext,
       hilog.info(0x0000, TAG, '另一条连接流程正在进行，跳过本次断线通知');
     } else {
       // 只有真的恢复不了才打扰用户，并说明是系统停止而不是我们主动断开。
-      await publishVpnDropNotice(context, '后台被系统停止，自动恢复未成功：' + message);
+      await publishVpnDropNotice(context, I18n.t('vpn_drop_reason', message));
     }
   } finally {
     recoveryInFlight = false;

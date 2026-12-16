@@ -7,7 +7,7 @@
 // - 配置列表读取失败时仍显示总额（行名退化为占位名），不隐藏已记账数据；
 // - 跨月采样缺口（gaps）单独提示，不摊进任何配置行。
 import { common } from '@kit.AbilityKit';
-import { Profile } from 'proxy_core';
+import { I18n, Profile } from 'proxy_core';
 import { ProfileRepository } from '../service/ProfileRepository';
 import {
   MonthlyProfileTraffic,
@@ -18,11 +18,6 @@ import {
   monthlyTrafficDisplayRows,
   monthlyTrafficTotals
 } from '../service/MonthlyTrafficRecorder';
-
-/** 账本中存在、但当前配置仓库里已经没有该 uid 时的占位名。 */
-const DELETED_PROFILE_LABEL: string = '已删除配置';
-/** 配置列表尚未读到或读取失败时的占位名（无法区分“已删除”与“暂时不可用”）。 */
-const UNAVAILABLE_PROFILE_LABEL: string = '配置信息不可用';
 
 @Component
 export struct ProfileMonthlyTrafficSection {
@@ -81,7 +76,7 @@ export struct ProfileMonthlyTrafficSection {
       return ref;
     });
     const unknownLabel: string = (this.profilesLoaded && this.profiles.length > 0)
-      ? DELETED_PROFILE_LABEL : UNAVAILABLE_PROFILE_LABEL;
+      ? I18n.t('profile_deleted_label') : I18n.t('profile_unavailable_label');
     const next: MonthlyTrafficDisplayRow[] = monthlyTrafficDisplayRows(this.monthly, refs, unknownLabel);
     const totals = monthlyTrafficTotals(this.monthly);
     const gapTotals = monthlyGapTotals(this.gaps);
@@ -146,7 +141,7 @@ export struct ProfileMonthlyTrafficSection {
           row.profileId + ':' + row.name + ':' + row.known + ':' + row.upload + ':' + row.download)
       }
       if (this.gapBytes > 0) {
-        Text('跨月边界有 ' + this.formatBytes(this.gapBytes) + ' 无法归属到单个月份，未计入本月')
+        Text($r('app.string.profile_monthly_gap_text', this.formatBytes(this.gapBytes)))
           .fontSize(12).fontColor($r('app.color.text_tertiary'))
       }
       Text($r('app.string.profile_monthly_reset')).fontSize(12).fontColor($r('app.color.text_tertiary'))

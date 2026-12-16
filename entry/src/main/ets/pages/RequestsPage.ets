@@ -9,7 +9,7 @@ import { showClashToast } from '../common/ClashPopup';
 // - 客户端按 100 条分页展示，超出时点“加载更多”；内核自身只保留最新 1000 条。
 
 import { immersiveDestinationTitle } from '../common/ImmersiveDestinationTitle';
-import { ClashClient, ClashClientState, ConnectionInfo, RpcMethod } from 'proxy_core';
+import { ClashClient, ClashClientState, ConnectionInfo, I18n, RpcMethod } from 'proxy_core';
 import { REQUEST_HISTORY_KERNEL_LIMIT, RequestHistoryStore } from '../viewmodel/ProxyViewModel';
 
 @Component
@@ -50,7 +50,7 @@ export struct RequestsPage {
     this.kernelConnected = this.client.getState() === ClashClientState.Connected;
     if (!this.kernelConnected) {
       // 内核未连接不是“没有记录”：保留已有列表，只提示当前读不到。
-      this.store.failLoad('内核未连接');
+      this.store.failLoad(I18n.t('core_not_connected'));
       this.syncFromStore();
       return;
     }
@@ -63,7 +63,7 @@ export struct RequestsPage {
       this.store.applyLoad(raw, Date.now());
     } catch (error) {
       // 超时/短错不得把列表当成“无记录”展示：保留上次数据并显示错误。
-      this.store.failLoad('读取请求记录失败: ' + (error as Error).message);
+      this.store.failLoad(I18n.t('requests_load_failed', (error as Error).message));
     }
     this.syncFromStore();
   }
@@ -72,16 +72,16 @@ export struct RequestsPage {
   async clear(): Promise<void> {
     this.kernelConnected = this.client.getState() === ClashClientState.Connected;
     if (!this.kernelConnected) {
-      this.toast('内核未连接，无法清空');
+      this.toast(I18n.t('requests_clear_core_down'));
       return;
     }
     try {
       await this.client.request(RpcMethod.ClearRequestList);
       this.store.markCleared(Date.now());
       this.syncFromStore();
-      this.toast('已清空内核请求记录');
+      this.toast(I18n.t('requests_cleared'));
     } catch (error) {
-      const message = '清空失败: ' + (error as Error).message;
+      const message = I18n.t('requests_clear_failed', (error as Error).message);
       this.store.failLoad(message);
       this.syncFromStore();
       this.toast(message);
@@ -107,7 +107,7 @@ export struct RequestsPage {
     }
     const date = new Date(this.lastSuccessAt);
     const pad = (value: number): string => value < 10 ? '0' + value : String(value);
-    return '最近成功 ' + pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds());
+    return I18n.t('requests_last_success', pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds()));
   }
 
   host(item: ConnectionInfo): string {
@@ -132,18 +132,18 @@ export struct RequestsPage {
         // 顶部操作栏：统计 + 刷新 + 清空。清空按钮只在内核已连接且有记录时可点。
         Row({ space: 6 }) {
           Column({ space: 2 }) {
-            Text(this.total > 0 ? '共 ' + this.total + ' 条' : '请求记录')
+            Text(this.total > 0 ? I18n.t('requests_total', this.total) : I18n.t('requests_title'))
               .fontSize(13).fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_primary'))
-            Text('内核最多保留最近 ' + REQUEST_HISTORY_KERNEL_LIMIT + ' 条' +
-              (this.stale ? ' · 当前显示上次结果' : ''))
+            Text(this.stale ? I18n.t('requests_limit_stale', REQUEST_HISTORY_KERNEL_LIMIT) :
+              I18n.t('requests_limit', REQUEST_HISTORY_KERNEL_LIMIT))
               .fontSize(11).fontColor($r('app.color.text_tertiary'))
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-          Button(this.loading ? '刷新中…' : '刷新', { type: ButtonType.Normal })
+          Button(this.loading ? $r('app.string.requests_refreshing') : $r('app.string.common_refresh'), { type: ButtonType.Normal })
             .buttonStyle(ButtonStyleMode.TEXTUAL).height(40).fontSize(12)
             .enabled(!this.loading)
             .onClick(() => { this.load(); })
-          Button('清空记录', { type: ButtonType.Normal })
+          Button($r('app.string.requests_clear'), { type: ButtonType.Normal })
             .buttonStyle(ButtonStyleMode.TEXTUAL).height(40).fontSize(12)
             .enabled(!this.loading && this.kernelConnected && this.total > 0)
             .onClick(() => { this.clear(); })
@@ -159,16 +159,16 @@ export struct RequestsPage {
             if (this.loading) {
               LoadingProgress().width(26).height(26)
                 .color($r('app.color.text_primary'))
-              Text('正在读取请求记录…').fontSize(13).fontColor($r('app.color.text_tertiary'))
+              Text($r('app.string.requests_loading')).fontSize(13).fontColor($r('app.color.text_tertiary'))
             } else if (this.error.length > 0) {
-              Text(this.kernelConnected ? '读取失败，可点击“刷新”重试' : '内核未连接，无法读取请求记录')
+              Text(this.kernelConnected ? I18n.t('requests_load_failed_retry') : I18n.t('requests_core_cannot_load'))
                 .fontSize(13).fontColor($r('app.color.text_secondary'))
               if (this.lastSuccessAt > 0) {
-                Text(this.lastSuccessText() + '（当前显示上次结果）')
+                Text(I18n.t('requests_previous_suffix', this.lastSuccessText()))
                   .fontSize(11).fontColor($r('app.color.text_tertiary'))
               }
             } else {
-              Text(this.loaded ? '暂无请求记录' : '暂无数据')
+              Text(this.loaded ? I18n.t('requests_empty') : I18n.t('requests_no_data'))
                 .fontSize(14).fontColor($r('app.color.text_tertiary'))
             }
           }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
@@ -191,7 +191,7 @@ export struct RequestsPage {
             }, (item: ConnectionInfo, index: number) => 'request-' + index)
             if (this.hasMore) {
               ListItem() {
-                Button('加载更多（已显示 ' + this.visible + ' / ' + this.total + '）', { type: ButtonType.Normal })
+                Button(I18n.t('requests_load_more', this.visible, this.total), { type: ButtonType.Normal })
                   .buttonStyle(ButtonStyleMode.TEXTUAL).height(40).fontSize(12)
                   .onClick(() => { this.showMore(); })
               }
@@ -202,7 +202,7 @@ export struct RequestsPage {
       .width('100%').height('100%')
       .constraintSize({ maxWidth: 960 })
     }
-    .title('请求记录', this.destinationTitle)
+    .title($r('app.string.requests_title'), this.destinationTitle)
     .hideBackButton(false)
     .width('100%').height('100%').backgroundColor($r('app.color.background'))
   }
@@ -212,7 +212,7 @@ export struct RequestsPage {
     Row({ space: 8 }) {
       Text(this.error).fontSize(11).fontColor($r('app.color.error')).layoutWeight(1)
       if (this.kernelConnected) {
-        Button('重试', { type: ButtonType.Capsule })
+        Button($r('app.string.config_retry'), { type: ButtonType.Capsule })
           .height(28).fontSize(11)
           .backgroundColor($r('app.color.button_container_background'))
           .fontColor($r('app.color.text_primary'))

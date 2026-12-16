@@ -16,6 +16,7 @@ import { refreshAllCards } from '../service/CardStateStore';
 import { warmUpCore } from '../service/CoreSession';
 import { ProfileRepository } from '../service/ProfileRepository';
 import { SessionTrafficState, TrafficSessionService } from '../service/TrafficSessionService';
+import { I18n } from 'proxy_core';
 
 // 首页内容宽度：窄屏满宽，宽屏居中限宽
 const PageWidth = BreakpointFunction2D<string>({
@@ -207,8 +208,8 @@ export struct HomePage {
       await this.vm.refreshNow();
     } catch (e) {
       if (!automatic) {
-        const detail: string = ((e as Error).message || '请重试').split('\n')[0].trim().substring(0, 100);
-        this.connectError = '连接失败：' + detail;
+        const detail: string = ((e as Error).message || I18n.t('common_try_again')).split('\n')[0].trim().substring(0, 100);
+        this.connectError = I18n.t('home_connect_failed', detail);
         this.toast(this.connectError);
       } else {
         console.error('[HomePage] 自动恢复失败: ' + (e as Error).message);
@@ -263,7 +264,7 @@ export struct HomePage {
     if (this.state.checking) {
       return $r('app.string.home_checking');
     }
-    return this.state.connected ? '已连接' : '未连接';
+    return this.state.connected ? $r('app.string.home_connected') : $r('app.string.home_disconnected');
   }
 
   private toast(message: string): void {
@@ -341,7 +342,7 @@ export struct HomePage {
       // 连接控制卡片（按钮 + 状态）
       Row() {
         Column({ space: 4 }) {
-          Text(this.state.connected ? (this.state.currentNode || '已连接') :
+          Text(this.state.connected ? (this.state.currentNode || $r('app.string.home_connected')) :
             (this.state.currentProfile || $r('app.string.home_no_profile'))).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           Text(this.connectionStatus()).fontSize(11).fontColor($r('app.color.text_secondary'))
           if (!this.state.connected && !this.state.connecting && this.connectError.length > 0) {

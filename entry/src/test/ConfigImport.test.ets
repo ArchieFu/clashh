@@ -3,6 +3,7 @@
 // Content-Length/流式大小判定、索引损坏时的备份/重建计划。
 
 import { describe, expect, it } from '@ohos/hypium';
+import { I18n, I18nResolver } from 'proxy_core';
 import {
   checkDownloadSize,
   inspectConfigContent,
@@ -28,7 +29,26 @@ function convertErrorOf(raw: string): ShareLinkConvertError | undefined {
   }
 }
 
+const testI18nResolver: I18nResolver = (name: string, arg1?: string | number, arg2?: string | number,
+  arg3?: string | number, arg4?: string | number): string => {
+  const args: string[] = [];
+  if (arg1 !== undefined) {
+    args.push(String(arg1));
+  }
+  if (arg2 !== undefined) {
+    args.push(String(arg2));
+  }
+  if (arg3 !== undefined) {
+    args.push(String(arg3));
+  }
+  if (arg4 !== undefined) {
+    args.push(String(arg4));
+  }
+  return args.length === 0 ? name : name + '(' + args.join(',') + ')';
+};
+
 export default function configImportTest(): void {
+  I18n.setResolver(testI18nResolver);
   describe('ActivationRollback', () => {
     it('restoresPreviousProfileOnlyWhenSwitching', 0, () => {
       // 切换失败：索引必须回到旧配置，内核也按旧配置恢复。
@@ -62,12 +82,12 @@ export default function configImportTest(): void {
       expect(error.errors[0].line).assertEqual(2);
       expect(error.errors[0].scheme).assertEqual('vmess');
       expect(error.errors[1].line).assertEqual(3);
-      expect(error.errors[1].reason.indexOf('uuid') >= 0).assertTrue();
+      expect(error.errors[1].reason.indexOf('share_missing_uuid') >= 0).assertTrue();
       expect(error.errors[2].line).assertEqual(4);
-      expect(error.errors[2].reason.indexOf('端口') >= 0).assertTrue();
+      expect(error.errors[2].reason.indexOf('share_invalid_port') >= 0).assertTrue();
       expect(error.errors[3].line).assertEqual(5);
-      expect(error.errors[3].reason.indexOf('不支持') >= 0).assertTrue();
-      expect(error.message.indexOf('第 2 条') >= 0).assertTrue();
+      expect(error.errors[3].reason.indexOf('share_unsupported_scheme') >= 0).assertTrue();
+      expect(error.message.indexOf('share_batch_errors') >= 0).assertTrue();
     });
 
     it('reportsMissingHost', 0, () => {
@@ -77,7 +97,7 @@ export default function configImportTest(): void {
         return;
       }
       expect(error.errors.length).assertEqual(1);
-      expect(error.errors[0].reason.indexOf('主机') >= 0).assertTrue();
+      expect(error.errors[0].reason.indexOf('share_missing_host') >= 0).assertTrue();
     });
 
     it('reportsMissingPort', 0, () => {
@@ -86,7 +106,7 @@ export default function configImportTest(): void {
       if (error === undefined) {
         return;
       }
-      expect(error.errors[0].reason.indexOf('缺少端口') >= 0).assertTrue();
+      expect(error.errors[0].reason.indexOf('share_missing_port') >= 0).assertTrue();
     });
 
     it('reportsNonNumericPort', 0, () => {
@@ -95,7 +115,7 @@ export default function configImportTest(): void {
       if (error === undefined) {
         return;
       }
-      expect(error.errors[0].reason.indexOf('端口无效') >= 0).assertTrue();
+      expect(error.errors[0].reason.indexOf('share_invalid_port') >= 0).assertTrue();
     });
 
     it('reportsUnsupportedScheme', 0, () => {
@@ -104,7 +124,7 @@ export default function configImportTest(): void {
       if (error === undefined) {
         return;
       }
-      expect(error.errors[0].reason.indexOf('不支持') >= 0).assertTrue();
+      expect(error.errors[0].reason.indexOf('share_unsupported_scheme') >= 0).assertTrue();
     });
 
     it('reportsMissingLineScheme', 0, () => {
@@ -115,7 +135,7 @@ export default function configImportTest(): void {
       }
       expect(error.errors.length).assertEqual(1);
       expect(error.errors[0].line).assertEqual(2);
-      expect(error.errors[0].reason.indexOf('://') >= 0).assertTrue();
+      expect(error.errors[0].reason.indexOf('share_missing_scheme') >= 0).assertTrue();
     });
 
     it('keepsCredentialsOutOfErrorText', 0, () => {
@@ -169,7 +189,7 @@ export default function configImportTest(): void {
       expect(inspectSubscriptionUrl('ftp://example.com/sub').valid).assertFalse();
       const noHost = inspectSubscriptionUrl('https:///only-path');
       expect(noHost.valid).assertFalse();
-      expect(noHost.reason.indexOf('主机') >= 0).assertTrue();
+      expect(noHost.reason.indexOf('profile_url_missing_host') >= 0).assertTrue();
     });
   });
 
@@ -270,7 +290,7 @@ export default function configImportTest(): void {
     it('restoresFromBackupWhenIndexCorrupted', 0, () => {
       const plan = planIndexRecovery('{"profiles":[', validIndex, ['100-1.yaml']);
       expect(plan.action).assertEqual('restore-backup');
-      expect(plan.reason.indexOf('备份') >= 0).assertTrue();
+      expect(plan.reason.indexOf('profile_index_recovered_backup') >= 0).assertTrue();
     });
 
     it('restoresFromBackupWhenIndexMissing', 0, () => {
@@ -291,10 +311,10 @@ export default function configImportTest(): void {
     it('returnsEmptyWithoutDeletingWhenNothingRecoverable', 0, () => {
       const plan = planIndexRecovery('{bad json', '{also bad', ['notes.txt']);
       expect(plan.action).assertEqual('empty');
-      expect(plan.reason.indexOf('损坏') >= 0).assertTrue();
+      expect(plan.reason.indexOf('profile_index_corrupted_unrecoverable') >= 0).assertTrue();
       const fresh = planIndexRecovery(undefined, undefined, []);
       expect(fresh.action).assertEqual('empty');
-      expect(fresh.reason).assertEqual('尚未导入配置');
+      expect(fresh.reason).assertEqual('profile_index_none_imported');
     });
 
     it('recoversOnlySafeYamlFileNames', 0, () => {

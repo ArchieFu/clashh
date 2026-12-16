@@ -11,8 +11,14 @@ const waitForNetworkEvidence = new Function(asScript(file('service/VpnPresence.e
 const Queue = new Function(asScript(file('service/VpnMutationQueue.ets')) + '\nreturn VpnMutationQueue;')();
 const service = file('service/VpnControlService.ets');
 const stop = service.slice(service.indexOf('  static async stop('), service.indexOf('  private static vpnWant('));
+const stopStepSource = service.slice(service.indexOf('  private static async stopStep('),
+  service.indexOf('  private static async settleNetwork('));
+const constants = 'const STOP_STEP_TIMEOUT_MS = 5000;\nconst FORCE_STOP_TIMEOUT_MS = 5000;\n';
+const I18n = { t: (name) => name };
 const bindStop = new Function('connectGate', 'VpnSessionStore', 'ClashClient', 'ClashClientState', 'RpcMethod',
-  'backgroundKeeper', 'VpnControlService', asScript('class Lifecycle {' + stop + '}') + '\nreturn Lifecycle.stop;');
+  'backgroundKeeper', 'VpnControlService', 'I18n',
+  asScript(constants + 'class Lifecycle {' + stop + '}') + '\nreturn Lifecycle.stop;');
+const stopStep = new Function('I18n', asScript('class Lifecycle {' + stopStepSource + '}') + '\nreturn Lifecycle.stopStep;')(I18n);
 
 const pending = () => {
   let resolve;
@@ -24,8 +30,8 @@ test('explicit stop cannot write a disconnected intent or stop the tunnel during
   const gate = new VpnConnectGate();
   assert.equal(gate.beginConnect(), true);
   let writes = 0;
-  const disconnect = bindStop(gate, class { async write() { writes++; } });
-  await assert.rejects(disconnect({}), /VPN 正在切换/);
+  const disconnect = bindStop(gate, class { async write() { writes++; } }, undefined, undefined, undefined, undefined, undefined, I18n);
+  await assert.rejects(disconnect({}), /vpn_busy/);
   assert.equal(writes, 0);
   assert.equal(gate.isConnecting(), true);
 });
@@ -40,10 +46,11 @@ test('explicit stop holds the shared gate until teardown completes', async () =>
       disconnect: async () => { events.push('disconnect'); } }) },
     { Connected: 'connected' }, { StopClash: 14 },
     { stop: async () => { events.push('keeper'); } },
-    { settleNetwork: async () => { events.push('settle'); }, scheduleCoreRelease: () => { events.push('timer'); } });
+    { stopStep, settleNetwork: async () => { events.push('settle'); return true; },
+      scheduleCoreRelease: () => { events.push('timer'); } }, I18n);
   const stopped = disconnect({});
   assert.equal(gate.beginConnect(), false);
-  await assert.rejects(disconnect({}), /VPN 正在切换/);
+  await assert.rejects(disconnect({}), /vpn_busy/);
   ready.resolve();
   await stopped;
   assert.deepEqual(events, ['write-intent', 'disconnect', 'keeper', 'settle', 'timer']);

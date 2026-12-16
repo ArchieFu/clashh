@@ -6,7 +6,7 @@
 import { common, Want } from '@kit.AbilityKit';
 import { vpnExtension } from '@kit.NetworkKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { ClashClient, ClashClientState, RpcMethod } from 'proxy_core';
+import { ClashClient, ClashClientState, I18n, RpcMethod } from 'proxy_core';
 import { ProfileRepository, ProfileStoreData } from './ProfileRepository';
 import { loadRuntimeSettings, RuntimeCoreSettings } from './RuntimeSettings';
 import { backgroundKeeper } from './BackgroundKeeper';
@@ -46,6 +46,9 @@ const VPN_LATE_CONSENT_GRACE_MS = 5000;
 const NETWORK_SETTLE_TIMEOUT_MS = 3000;
 /** 释放流程与连接流程的交接窗口；释放结束前不启动新的连接。 */
 const RELEASE_HANDOVER_TIMEOUT_MS = 2000;
+/** 断开流程单步超时；任一步超时都视为停止失败并进入强制销毁。 */
+const STOP_STEP_TIMEOUT_MS = 5000;
+const FORCE_STOP_TIMEOUT_MS = 5000;
 let releaseTimer: number = -1;
 /**
  * 连接 / 释放互斥门：
@@ -69,6 +72,8 @@ function cancelCoreRelease(): void {
 export interface VpnStopResult {
   warnings: string[];
   confirmed: boolean;
+  /** 是否走了“销毁扩展”的强制断开路径。 */
+  forced: boolean;
 }
 
 export class VpnControlService {
@@ -100,7 +105,7 @@ export class VpnControlService {
     // 释放预热内核与连接不能交叉：先等释放结束（有界），再占用连接门。
     await VpnControlService.awaitReleaseIdle();
     if (!connectGate.beginConnect()) {
-      throw new Error('VPN 正在切换，请稍候');
+      throw new Error(I18n.t('vpn_busy'));
     }
     const client = ClashClient.getInstance();
     // 连接耗时拆解：每一步都打一条 [timing]，真机 hilog 里能直接看出瓶颈。
@@ -111,7 +116,7 @@ export class VpnControlService {
     try {
       const store: ProfileStoreData = await new ProfileRepository(context).list();
       if (store.current.length === 0) {
-        throw new Error('请先导入并选择一个配置');
+        throw new Error(I18n.t('vpn_need_profile'));
       }
       lap('list');
       const session = new VpnSessionStore(context);
@@ -147,7 +152,7 @@ export class VpnControlService {
           const lateActive: boolean = await waitForNetworkEvidence(
             () => isOwnVpnActive(), VPN_LATE_CONSENT_GRACE_MS, 200);
           if (!lateActive) {
-            throw new Error('系统 VPN 授权未响应，请重试');
+            throw new Error(I18n.t('vpn_consent_timeout'));
           }
           hilog.warn(0x0000, TAG, '授权结果晚于截止时间，但 VPN 网卡已建立，继续完成连接');
         }
@@ -250,32 +255,51 @@ export class VpnControlService {
     // 首页、桌面卡片和自动恢复可能并发。不能在 StartClash 期间先写入
     // 断开意图或销毁同一个扩展，也不能在尚未断干净时开始下一次连接。
     if (!connectGate.beginRelease()) {
-      throw new Error('VPN 正在切换，请稍候');
+      throw new Error(I18n.t('vpn_busy'));
     }
     try {
       const warnings: string[] = [];
-      try {
-        await new VpnSessionStore(context).write({ desired: false, profileId: '' });
-      } catch (error) {
-        throw new Error('保存断开状态失败: ' + (error as Error).message);
-      }
+      // 断开意图写盘失败不能阻断真正的断开动作；持久化是 best-effort。
+      await VpnControlService.stopStep(
+        new VpnSessionStore(context).write({ desired: false, profileId: '' }),
+        STOP_STEP_TIMEOUT_MS, I18n.t('vpn_step_save_state'), warnings);
       const client = ClashClient.getInstance();
-      try {
-        if (client.getState() === ClashClientState.Connected) {
-          await client.request(RpcMethod.StopClash, [], 10000);
-        }
-      } catch (error) {
-        warnings.push('停止内核失败: ' + (error as Error).message);
+      let stopOk = true;
+      if (client.getState() === ClashClientState.Connected) {
+        stopOk = await VpnControlService.stopStep(
+          client.request(RpcMethod.StopClash, [], STOP_STEP_TIMEOUT_MS)
+            .then(() => undefined),
+          STOP_STEP_TIMEOUT_MS, I18n.t('vpn_step_stop_core'), warnings);
       }
-      await client.disconnect();
-      await backgroundKeeper.stop(context);
+      const stopFailed = !stopOk;
+      await VpnControlService.stopStep(client.disconnect(),
+        STOP_STEP_TIMEOUT_MS, I18n.t('vpn_step_disconnect_rpc'), warnings);
+      await VpnControlService.stopStep(backgroundKeeper.stop(context),
+        STOP_STEP_TIMEOUT_MS, I18n.t('vpn_step_stop_keeper'), warnings);
       // 断开后系统网卡可能还要几十毫秒才消失；等它消失再回刷，避免卡片/首页
       // 在「已断开」之后又闪回一次「已连接」。
-      const confirmed = await VpnControlService.settleNetwork(false, '断开');
-      // 断开后不立刻销毁扩展：保留 KEEP_CORE_WARM_MS，期间再连接只剩「连 Socket + 建 TUN」。
-      // 到期后自动销毁并作废预热状态（见 scheduleCoreRelease）。
-      VpnControlService.scheduleCoreRelease(context);
-      return { warnings, confirmed };
+      let confirmed = await VpnControlService.settleNetwork(false, '断开');
+      let forced = false;
+      if (stopFailed || !confirmed) {
+        // 内核停止失败、超时或系统未确认 teardown 时，直接销毁 VPN 扩展。
+        const stopped = await VpnControlService.stopStep(
+          vpnExtension.stopVpnExtensionAbility(VpnControlService.vpnWant(context, false)),
+          FORCE_STOP_TIMEOUT_MS, I18n.t('vpn_step_force_stop'), warnings);
+        if (stopped) {
+          resetWarmUp();
+          forced = true;
+          confirmed = await VpnControlService.settleNetwork(false, '强制断开');
+        }
+      }
+      if (forced) {
+        warnings.push(I18n.t('vpn_forced_warning'));
+        cancelCoreRelease();
+      } else {
+        // 断开后不立刻销毁扩展：保留 KEEP_CORE_WARM_MS，期间再连接只剩「连 Socket + 建 TUN」。
+        // 到期后自动销毁并作废预热状态（见 scheduleCoreRelease）。
+        VpnControlService.scheduleCoreRelease(context);
+      }
+      return { warnings, confirmed, forced };
     } finally {
       connectGate.finishRelease();
     }
@@ -322,6 +346,30 @@ export class VpnControlService {
    * 操作结束后短暂等待系统 VPN 网卡与期望状态一致。
    * 只用于让首页和卡片读到同一状态；超时不判失败，交由下一次刷新校正。
    */
+  /**
+   * 断开流程单步执行：失败或超时都只记 warning 并返回 false，不阻断后续步骤。
+   * task 已挂 catch，超时后不会留下未处理的 rejection。
+   */
+  private static async stopStep(task: Promise<void>, timeoutMs: number, label: string,
+    warnings: string[]): Promise<boolean> {
+    let timer: number = -1;
+    const timeout = new Promise<boolean>((resolve: (value: boolean) => void) => {
+      timer = setTimeout(() => {
+        warnings.push(I18n.t('vpn_step_timeout', label, timeoutMs));
+        resolve(false);
+      }, timeoutMs);
+    });
+    const work = task.then(() => true).catch((error: Error) => {
+      warnings.push(I18n.t('vpn_step_failed', label, error.message));
+      return false;
+    });
+    const done = await Promise.race([work, timeout]);
+    if (timer >= 0) {
+      clearTimeout(timer);
+    }
+    return done;
+  }
+
   private static async settleNetwork(expectActive: boolean, phase: string): Promise<boolean> {
     const matched: boolean = await waitForNetworkEvidence(async (): Promise<boolean | null> => {
       const active: boolean | null = await isOwnVpnActive();
@@ -345,7 +393,7 @@ export class VpnControlService {
 
   /** VPN 扩展进程刚拉起时 LocalSocket 服务端可能尚未就绪，短轮询重试。 */
   private static async connectCore(client: ClashClient, context: common.UIAbilityContext): Promise<void> {
-    let lastMessage = 'VPN 服务尚未就绪';
+    let lastMessage = I18n.t('vpn_service_not_ready');
     for (let attempt = 0; attempt < CORE_CONNECT_RETRY; attempt++) {
       try {
         await client.connect(context);

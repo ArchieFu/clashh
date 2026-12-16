@@ -1,5 +1,6 @@
 // 通用数据模型（流量/日志/IP 等）
 
+import { I18n } from '../common/I18n';
 import { ConnectionInfo } from './Connection';
 
 /** 实时流量 */
@@ -69,7 +70,9 @@ export const TRAFFIC_UNKNOWN_EGRESS: string = 'Unknown';
 /** 未知规则：rule 为空时使用。 */
 export const TRAFFIC_UNKNOWN_RULE: string = 'Unknown';
 /** 已关闭账本分组数超限时的兜底分组。 */
-export const TRAFFIC_OVERFLOW_GROUP: string = '其他';
+export function trafficOverflowGroup(): string {
+  return I18n.t('traffic_overflow_group');
+}
 /**
  * 已关闭账本每个维度的分组上界。
  * 只存“分组键 + 字节累加”，不存 host/IP/浏览历史，不做遥测。
@@ -80,8 +83,9 @@ export const TRAFFIC_MAX_CLOSED_GROUPS: number = 64;
  * TUN 场景下内核没有可复现的特权进程映射（process/uid 为空），此时归因未知，
  * 不按域名或主机名猜测 App，不把 OS 级统计谎称为 VPN 字节。
  */
-export const APP_ATTRIBUTION_UNAVAILABLE_REASON: string =
-  '当前设备/内核未提供可复现的 App 归因（TUN 下无特权进程映射）；归因未知，不按域名或主机名猜测 App。';
+export function appAttributionUnavailableReason(): string {
+  return I18n.t('app_attribution_unavailable_reason');
+}
 
 /** 单条连接的一次观测（ConnectionInfo 的计数投影）。 */
 export interface FlowSample {
@@ -227,7 +231,7 @@ function addBoundedTrafficGroup(
 ): Record<string, TrafficGroupBytes> {
   let k: string = key;
   if (m[k] === undefined && Object.keys(m).length >= TRAFFIC_MAX_CLOSED_GROUPS) {
-    k = TRAFFIC_OVERFLOW_GROUP;
+    k = trafficOverflowGroup();
   }
   const g: TrafficGroupBytes = m[k] ?? emptyTrafficGroup();
   g.upload += up;

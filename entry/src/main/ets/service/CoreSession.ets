@@ -1,6 +1,6 @@
 import { common, Want } from '@kit.AbilityKit';
 import { vpnExtension } from '@kit.NetworkKit';
-import { ClashClient, ClashClientState, RpcMethod } from 'proxy_core';
+import { ClashClient, ClashClientState, I18n, RpcMethod } from 'proxy_core';
 import { loadRuntimeSettings } from './RuntimeSettings';
 
 /** QueryTunnelState 的响应结构，与 ClashVpnAbility 保持一致。 */
@@ -21,7 +21,7 @@ interface TunnelState {
 export async function ensureCoreProfile(context: common.UIAbilityContext, profileUid: string,
   forceReload: boolean = false): Promise<ClashClient> {
   if (profileUid.length === 0) {
-    throw new Error('请先导入并选择一个配置');
+    throw new Error(I18n.t('vpn_need_profile'));
   }
   const client = ClashClient.getInstance();
   await ensurePreviewConnected(client, context);
@@ -45,7 +45,7 @@ export async function isProfileLoaded(client: ClashClient, profileUid: string): 
 }
 
 async function connectCore(client: ClashClient, context: common.UIAbilityContext): Promise<void> {
-  let lastMessage = '内核服务尚未就绪';
+  let lastMessage = I18n.t('core_service_not_ready');
   for (let attempt = 0; attempt < 40; attempt++) {
     try {
       await client.connect(context);
@@ -88,7 +88,7 @@ async function ensurePreviewConnected(client: ClashClient, context: common.UIAbi
     await Promise.race([
       pending,
       new Promise<void>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new Error('启动内核预览超时')), PREVIEW_START_TIMEOUT_MS);
+        timer = setTimeout(() => reject(new Error(I18n.t('core_preview_timeout'))), PREVIEW_START_TIMEOUT_MS);
       })
     ]);
   } finally {

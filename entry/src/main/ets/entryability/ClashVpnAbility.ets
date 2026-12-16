@@ -6,6 +6,8 @@ import { Want, common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { parseYaml } from '../utils/YamlParser';
+import { sanitizeSubscriptionConfig } from '../utils/ConfigSanitizer';
+import { defaultDnsConfig, defaultSnifferConfig, defaultTunConfig, withDefaults } from '../utils/ConfigDefaults';
 import { VpnMutationQueue } from '../service/VpnMutationQueue';
 import { isOwnVpnActive } from '../service/VpnNetworkStatus';
 import { pushVpnGoneToForms } from '../service/CardDisconnectPush';
@@ -13,6 +15,7 @@ import { applyDomesticDirectRules } from '../service/DomesticDirectRules';
 import { MonthlyTrafficRecorder, MonthlyTrafficSnapshot, TrafficCounters } from '../service/MonthlyTrafficRecorder';
 import {
   AppState,
+  I18n,
   SocketProxyService,
   ClashVpnService,
   RpcMethod,
@@ -140,80 +143,123 @@ interface GeoResource {
   fileName: string;
 }
 
-/**
- * TUN 默认参数。
- * 内核的 overwriteConfig 会把 tun.stack / tun.dns-hijack 等字段无条件覆盖成这里传过去的值，
- * 不传就会退化成 Go 零值：stack=gVisor、dns-hijack 为空。
- * dns-hijack 为空时内核只兜底劫持 172.19.0.2:53，
- * 应用直连 8.8.8.8 一类硬编码 DNS 的查询不会被接管（X / YouTube 客户端就是这么做的）。
- */
-function defaultTunConfig(): Record<string, Object> {
-  const tun: Record<string, Object> = {};
-  tun['enable'] = true;
-  tun['stack'] = 'gVisor';
-  tun['dns-hijack'] = ['any:53', 'tcp://any:53'];
-  // 路由与网卡由鸿蒙 VpnExtension 管理，内核不要再自己接管。
-  tun['auto-route'] = false;
-  tun['auto-detect-interface'] = false;
-  // 与 ClashVpnService 的 VpnConfig.mtu 保持一致。
-  tun['mtu'] = 1400;
-  // 与 ClashBox 参考实现保持一致，减少与已验证配置的偏差。
-  tun['endpoint-independent-nat'] = false;
-  return tun;
+interface ListenerStartStatus {
+  ok: boolean;
+  reason?: string;
 }
 
-/** DNS 默认参数。仅在配置自身没有 dns 段时使用。 */
-function defaultDnsConfig(): Record<string, Object> {
-  const dns: Record<string, Object> = {};
-  dns['enable'] = true;
-  dns['listen'] = '0.0.0.0:1053';
-  dns['ipv6'] = false;
-  dns['enhanced-mode'] = 'fake-ip';
-  dns['fake-ip-range'] = '198.18.0.1/16';
-  dns['fake-ip-filter'] = ['*.lan', '*.local', '+.msftconnecttest.com', '+.msftncsi.com'];
-  dns['default-nameserver'] = ['223.5.5.5', '119.29.29.29'];
-  dns['nameserver'] = ['https://doh.pub/dns-query', 'https://dns.alidns.com/dns-query'];
-  // 节点域名必须用直连 DNS 解析，否则解析请求会绕回隧道自身。
-  dns['proxy-server-nameserver'] = ['https://doh.pub/dns-query', '223.5.5.5'];
-  return dns;
+interface ConfigStatusResult {
+  status?: string;
+  error?: string;
+  message?: string;
 }
 
-/**
- * 嗅探默认参数。仅在配置自身没有 sniffer 段时使用。
- * 走 fake-ip 时很多流量（尤其 QUIC）只带 IP，不嗅探域名就无法命中域名规则。
- */
-function defaultSnifferConfig(): Record<string, Object> {
-  // 预编译核心的 RawSniffingConfig.Ports 是 []string；数字会使整份配置加载失败。
-  const tcp: Record<string, Object> = {};
-  tcp['ports'] = ['443', '80', '8080', '8443'];
-  const udp: Record<string, Object> = {};
-  udp['ports'] = ['443'];
-  const sniff: Record<string, Object> = {};
-  sniff['HTTP'] = tcp;
-  sniff['TLS'] = tcp;
-  sniff['QUIC'] = udp;
-
-  const sniffer: Record<string, Object> = {};
-  sniffer['enable'] = true;
-  sniffer['parse-pure-ip'] = true;
-  sniffer['override-destination'] = false;
-  sniffer['sniff'] = sniff;
-  sniffer['skip-domain'] = ['Mijia Cloud', '+.push.apple.com'];
-  return sniffer;
-}
-
-/** 以 base 为底、defaults 补齐缺失键。配置自己写了什么就以配置为准。 */
-function withDefaults(base: Object | undefined, defaults: Record<string, Object>): Record<string, Object> {
-  const merged: Record<string, Object> = defaults;
-  if (base === undefined || base === null) {
-    return merged;
+/** 内核返回的稳定中文错误码/文本在 ArkTS 边界按当前语言替换。 */
+function localizeCoreError(message: string): string {
+  const text = message.trim();
+  if (text === '参数错误') {
+    return I18n.t('core_error_invalid_params');
   }
-  const existing = base as Record<string, Object>;
-  const keys = Object.keys(existing);
-  for (const key of keys) {
-    merged[key] = existing[key];
+  const missingGroup = text.match(/^代理组不存在: (.+)$/);
+  if (missingGroup !== null && missingGroup.length > 1) {
+    return I18n.t('core_error_proxy_group_missing', missingGroup[1]);
   }
-  return merged;
+  const notSelectable = text.match(/^不是可切换的代理组: (.+)$/);
+  if (notSelectable !== null && notSelectable.length > 1) {
+    return I18n.t('core_error_proxy_group_not_selectable', notSelectable[1]);
+  }
+  const unsupported = text.match(/^不支持的方法: (.+)$/);
+  if (unsupported !== null && unsupported.length > 1) {
+    return I18n.t('rpc_unsupported_method', unsupported[1]);
+  }
+  if (text === '缺少切换参数') {
+    return I18n.t('core_error_missing_switch_params');
+  }
+  if (text === '切换参数过大') {
+    return I18n.t('core_error_switch_params_too_large');
+  }
+  if (text === '缺少配置参数') {
+    return I18n.t('core_error_missing_config_params');
+  }
+  if (text === '配置参数过大') {
+    return I18n.t('core_error_config_params_too_large');
+  }
+  if (text === '缺少配置 id') {
+    return I18n.t('core_error_missing_config_id');
+  }
+  if (text === '配置 id 无效') {
+    return I18n.t('core_error_invalid_config_id');
+  }
+  if (text === '配置不存在') {
+    return I18n.t('core_error_config_not_found');
+  }
+  if (text === '缺少 DNS 参数') {
+    return I18n.t('core_error_missing_dns_params');
+  }
+  if (text === 'DNS 列表过长') {
+    return I18n.t('core_error_dns_list_too_long');
+  }
+  if (text === '内核尚未初始化') {
+    return I18n.t('core_error_not_initialized');
+  }
+  if (text === 'RPC 请求格式错误') {
+    return I18n.t('rpc_invalid_request');
+  }
+  if (text === '服务端繁忙，请稍后重试') {
+    return I18n.t('rpc_server_busy');
+  }
+  if (text === 'RPC 响应过大') {
+    return I18n.t('core_error_rpc_response_too_large');
+  }
+  return message;
+}
+
+function localizeConfigResult(raw: string): string {
+  try {
+    const parsed = JSON.parse(raw) as ConfigStatusResult;
+    if (parsed.status === 'invalid' && typeof parsed.error === 'string') {
+      parsed.error = localizeCoreError(parsed.error);
+      return JSON.stringify(parsed);
+    }
+  } catch (_) {
+    return raw;
+  }
+  return raw;
+}
+
+/** 内核只返回稳定中文原因码，界面文案在 ArkTS 边界按当前语言替换。 */
+function localizeListenerReason(reason: string): string {
+  if (reason === '配置尚未加载') {
+    return I18n.t('core_listener_no_config');
+  }
+  if (reason === '监听器状态序列化失败') {
+    return I18n.t('core_listener_status_serialize_failed');
+  }
+  const mixed = reason.match(/^mixed 端口 (\d+) 未监听$/);
+  if (mixed !== null && mixed.length > 1) {
+    return I18n.t('core_listener_mixed_unavailable', Number(mixed[1]));
+  }
+  return reason;
+}
+
+/** 新内核返回 JSON 状态，旧预编译内核返回 boolean；两者都归一成 ok/reason。 */
+function listenerStartStatus(value: boolean | string): ListenerStartStatus {
+  if (value === true) {
+    return { ok: true };
+  }
+  if (value === false) {
+    return { ok: false, reason: I18n.t('core_start_failed') };
+  }
+  try {
+    const parsed = JSON.parse(value) as ListenerStartStatus;
+    const rawReason: string | undefined = parsed.reason;
+    return {
+      ok: parsed.ok === true,
+      reason: rawReason !== undefined ? localizeListenerReason(rawReason) : undefined
+    };
+  } catch (error) {
+    return { ok: false, reason: I18n.t('core_listener_status_unparseable') };
+  }
 }
 
 interface ProfileSelectionEntry {
@@ -232,6 +278,7 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
     console.info(TAG, 'onCreate 启动 VPN 服务');
     try {
       AppState.init(this.context.filesDir);
+      I18n.init(this.context.resourceManager);
       const vpnService = new ClashVpnServiceImpl(this.context);
       this.proxyService = new SocketProxyService(this.context, vpnService);
       await this.proxyService.startService();
@@ -261,7 +308,7 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
 /** 在 VPN 扩展进程内直接分发 RPC 到 Go NAPI，避免重复的第二层 Unix Socket。 */
 class ClashVpnServiceImpl extends ClashVpnService {
   private coreInitialized: boolean = false;
-  private coreVersion: string = 'mihomo（版本未确认）';
+  private coreVersion: string = '';
   private readonly mutationQueue: VpnMutationQueue = new VpnMutationQueue();
   private running: boolean = false;
   private startedAt: number = 0;
@@ -290,7 +337,7 @@ class ClashVpnServiceImpl extends ClashVpnService {
     await this.ensureGeoResources();
     this.coreInitialized = initClash(this.context.filesDir);
     if (!this.coreInitialized) {
-      throw new Error('mihomo 内核初始化失败');
+      throw new Error(I18n.t('core_init_failed'));
     }
     // 互审后已不再捆绑旧内核；显示实际 NAPI 返回的构建标识。
     try {
@@ -330,7 +377,7 @@ class ClashVpnServiceImpl extends ClashVpnService {
           await fileIo.copyFile(sourcePath, targetPath);
         }
       } catch (error) {
-        throw new Error('初始化 ' + resource.fileName + ' 失败: ' + (error as Error).message);
+        throw new Error(I18n.t('core_geo_init_failed', resource.fileName, (error as Error).message));
       }
     }
   }
@@ -423,7 +470,7 @@ class ClashVpnServiceImpl extends ClashVpnService {
         result.result = await this.dispatch(client, request);
       }
     } catch (error) {
-      result.error = (error as Error).message;
+      result.error = localizeCoreError(error instanceof Error ? error.message : String(error));
       console.error(TAG, 'RPC ' + RpcMethod[request.method] + ' 失败: ' + result.error);
     }
     await this.sendClient(client, result);
@@ -468,8 +515,8 @@ class ClashVpnServiceImpl extends ClashVpnService {
         return getExternalProviders();
       case RpcMethod.ChangeProxy:
         const changeResult: string = await changeProxy(JSON.stringify({
-          'group-name': this.stringParam(request, 0, '代理组'),
-          'proxy-name': this.stringParam(request, 1, '代理节点')
+          'group-name': this.stringParam(request, 0, I18n.t('rpc_param_group')),
+          'proxy-name': this.stringParam(request, 1, I18n.t('rpc_param_proxy'))
         } as ChangeProxyRequest)) as string;
         // ClashBox 内核成功时返回空字符串，失败时返回错误文本。
         // 不转成 RPC 错误的话，UI 会误以为已切换。
@@ -478,26 +525,26 @@ class ClashVpnServiceImpl extends ClashVpnService {
         }
         return '{"status":"ok"}';
       case RpcMethod.HealthCheck:
-        return this.testDelay(this.stringParam(request, 0, '代理节点'));
+        return this.testDelay(this.stringParam(request, 0, I18n.t('rpc_param_proxy')));
       case RpcMethod.HealthCheckBatch:
         return this.testDelayBatch(request);
       case RpcMethod.QueryConnections:
         return request.params[0] === 'with-monthly' ? this.trafficAccountingSample() : getConnections();
       case RpcMethod.CloseConnection:
-        closeConnection(this.stringParam(request, 0, '连接 ID'));
+        closeConnection(this.stringParam(request, 0, I18n.t('rpc_param_connection')));
         return '{"status":"ok"}';
       case RpcMethod.ClearConnections:
         closeConnections();
         return '{"status":"ok"}';
       case RpcMethod.Load:
-        return this.loadProfile(this.stringParam(request, 0, '配置 ID'));
+        return this.loadProfile(this.stringParam(request, 0, I18n.t('rpc_param_profile')));
       case RpcMethod.StartClash:
         return this.startCore();
       case RpcMethod.StopClash:
         await this.stopVpn();
         return '{"status":"ok"}';
       case RpcMethod.ValidConfig:
-        return validateConfig(this.stringParam(request, 0, '配置内容'));
+        return localizeConfigResult(await validateConfig(this.stringParam(request, 0, I18n.t('rpc_param_config'))));
       case RpcMethod.Reset:
         this.captureMonthlyTraffic();
         resetTraffic();
@@ -512,7 +559,7 @@ class ClashVpnServiceImpl extends ClashVpnService {
       case RpcMethod.VpnOptions:
         return getVpnOptions();
       case RpcMethod.SetOptionState:
-        const optionState = this.stringParam(request, 0, 'VPN 设置');
+        const optionState = this.stringParam(request, 0, I18n.t('rpc_param_options'));
         const options = JSON.parse(optionState) as OptionState;
         this.optionState = {
           mode: options.mode ?? this.optionState.mode,
@@ -542,12 +589,14 @@ class ClashVpnServiceImpl extends ClashVpnService {
       case RpcMethod.SetSystemDns:
         const dnsOverride = request.params[0];
         if (typeof dnsOverride !== 'string') {
-          throw new Error('DNS 必须是字符串');
+          throw new Error(I18n.t('rpc_dns_must_be_string'));
         }
         await updateDns(dnsOverride);
         return '{"status":"ok"}';
       case RpcMethod.GetVersion:
-        return JSON.stringify({ version: this.coreVersion } as CoreVersionResponse);
+        return JSON.stringify({
+          version: this.coreVersion.length > 0 ? this.coreVersion : I18n.t('core_version_unknown')
+        } as CoreVersionResponse);
       case RpcMethod.GetMemory:
         return await getMemory();
       case RpcMethod.GetRequestList:
@@ -556,7 +605,7 @@ class ClashVpnServiceImpl extends ClashVpnService {
         clearRequestList();
         return '{"status":"ok"}';
       default:
-        throw new Error('暂不支持的 RPC 方法: ' + request.method);
+        throw new Error(I18n.t('rpc_unsupported_method', request.method));
     }
   }
 
@@ -591,14 +640,14 @@ class ClashVpnServiceImpl extends ClashVpnService {
     if (installSocketProtection((id: number, fd: number): void => {
       void this.confirmSocketProtection(id, fd);
     }) !== true) {
-      throw new Error('无法启用出站保护（TUN-PROTECT）');
+      throw new Error(I18n.t('vpn_protect_enable_failed'));
     }
     const tunFd = await this.getTunFd();
     console.info(TAG, '[timing] start.getTunFd +' + String(Date.now() - t0) + 'ms');
     if (tunFd < 0) {
       pauseSocketProtection(false);
       await this.clearProtectionIfVpnGone();
-      throw new Error('无法创建系统 VPN 虚拟网卡');
+      throw new Error(I18n.t('vpn_tun_create_failed'));
     }
     try {
       // The OS binds this extension's outgoing traffic outside its own VPN.
@@ -606,18 +655,21 @@ class ClashVpnServiceImpl extends ClashVpnService {
       try {
         await this.protectProcess();
       } catch (_) {
-        throw new Error('系统未能保护 VPN 扩展的出站连接（TUN-PROTECT），未连接');
+        throw new Error(I18n.t('vpn_process_protect_failed'));
       }
       // Capture the starting core counters before either listener or TUN can handle a packet.
       await this.monthlyTraffic.load();
       const startingCounters = this.readNativeConnectionCounters();
       this.monthlyTraffic.begin(this.monthlyAppliedProfileId, startingCounters, Date.now());
-      if (startListener() !== true) {
-        throw new Error('内核代理监听器没有启动');
+      const listenerStatus = listenerStartStatus(startListener());
+      if (!listenerStatus.ok) {
+        const reason = listenerStatus.reason && listenerStatus.reason.length > 0
+          ? ': ' + listenerStatus.reason : '';
+        throw new Error(I18n.t('vpn_listener_start_failed') + reason);
       }
       const tunnelStarted: boolean = startTun(tunFd);
       if (tunnelStarted !== true) {
-        throw new Error('内核未能接管 VPN 隧道');
+        throw new Error(I18n.t('vpn_tun_attach_failed'));
       }
       await this.waitForNativeTunnel();
       this.running = true;
@@ -677,16 +729,16 @@ class ClashVpnServiceImpl extends ClashVpnService {
       const state: string = getTunStartupStatus();
       if (state === 'ready') return;
       if (state === 'idle') {
-        throw new Error('内核转发隧道未启动（TUN-IDLE），未连接');
+        throw new Error(I18n.t('vpn_tun_idle'));
       }
       if (state === 'failed' || state.startsWith('failed:')) {
         const nativeCode: string = state.slice('failed:'.length);
         const code: string = /^TUN-[A-Z]+$/.test(nativeCode) ? nativeCode : 'TUN-START';
-        throw new Error('内核未能创建转发隧道（' + code + '），未连接');
+        throw new Error(I18n.t('vpn_tun_create_error', code));
       }
       await new Promise<void>((resolve) => setTimeout(resolve, 100));
     }
-    throw new Error('内核转发隧道启动超时');
+    throw new Error(I18n.t('vpn_tun_start_timeout'));
   }
 
   /**
@@ -744,23 +796,25 @@ class ClashVpnServiceImpl extends ClashVpnService {
     try {
       yamlContent = await fileIo.readText(profilePath);
     } catch (error) {
-      throw new Error('读取配置文件失败: ' + (error as Error).message);
+      throw new Error(I18n.t('profile_read_failed', (error as Error).message));
     }
     lap('read');
     if (yamlContent.trim().length === 0) {
-      throw new Error('配置文件内容为空');
+      throw new Error(I18n.t('vpn_profile_content_empty'));
     }
 
     let rawConfig: Record<string, Object | undefined>;
     try {
       rawConfig = parseYaml(yamlContent);
     } catch (error) {
-      throw new Error('YAML 解析失败: ' + (error as Error).message);
+      // 不把 yaml 解析器原文带出去：它可能包含出错行中的节点 password/uuid/server。
+      throw new Error(I18n.t('vpn_profile_yaml_parse_failed'));
     }
     if (!rawConfig || typeof rawConfig !== 'object') {
-      throw new Error('配置不是有效的 Clash/Mihomo YAML');
+      throw new Error(I18n.t('vpn_profile_invalid_yaml'));
     }
     lap('parseYaml');
+    sanitizeSubscriptionConfig(rawConfig, this.optionState.mixedPort ?? 0);
     // 参考内核并不导出 setState，运行参数应在加载配置时合并，
     // 避免 VPN 扩展因引用不存在的 NAPI 函数而整个加载失败。
     let appliedMode = (this.optionState.mode || String(rawConfig['mode'] ?? '')).trim().toLowerCase();
@@ -769,20 +823,14 @@ class ClashVpnServiceImpl extends ClashVpnService {
     }
     // Always send exactly the mode used for rule composition and shown to the UI.
     rawConfig['mode'] = appliedMode;
-    if (this.optionState.mixedPort && this.optionState.mixedPort >= 1024 && this.optionState.mixedPort <= 65535) {
-      rawConfig['mixed-port'] = this.optionState.mixedPort;
-    }
-    // 订阅通常不携带 geox-url；ClashBox 的配置覆盖逻辑会把默认值覆盖为空，
-    // 随后 GEOIP/GEOSITE 规则会尝试从空 URL 下载资源并导致整份配置加载失败。
-    if (!rawConfig['geox-url']) {
-      const geoXUrls: GeoXUrls = {
-        'mmdb': 'https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb',
-        'asn': 'https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb',
-        'geoip': 'https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.dat',
-        'geosite': 'https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat'
-      };
-      rawConfig['geox-url'] = geoXUrls;
-    }
+    // 统一使用内置 HTTPS 源；不接受订阅提供的 http 或自定义地址。
+    const geoXUrls: GeoXUrls = {
+      'mmdb': 'https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb',
+      'asn': 'https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb',
+      'geoip': 'https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.dat',
+      'geosite': 'https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat'
+    };
+    rawConfig['geox-url'] = geoXUrls;
     // geodata-loader 未显式指定时必须补默认值：Go 侧 hub.go 对 JSON 直接
     // Unmarshal 到 RawConfig，缺失键会反序列化为空字符串，随后
     // executor.ApplyConfig 里 geodata.SetLoader("") 会覆盖内核默认的
@@ -796,7 +844,11 @@ class ClashVpnServiceImpl extends ClashVpnService {
     const tunConfig = withDefaults(rawConfig['tun'], defaultTunConfig());
     // A subscription can describe a desktop TUN. On HarmonyOS the protected
     // extension process must not rely on Mixed/System's OS TCP relay.
+    tunConfig['enable'] = true;
     tunConfig['stack'] = 'gVisor';
+    tunConfig['dns-hijack'] = ['any:53', 'tcp://any:53'];
+    tunConfig['auto-route'] = false;
+    tunConfig['auto-detect-interface'] = false;
     rawConfig['tun'] = tunConfig;
     // DNS 只有在“开启 + 配了 nameserver”时才算可用。
     // 机场订阅常见 dns.enable: false（本例就是），此时内核退回系统解析器；
@@ -816,6 +868,12 @@ class ClashVpnServiceImpl extends ClashVpnService {
       : '配置未启用可用 DNS，已改用内置 DNS（fake-ip + 国内 DoH）');
     if (rawConfig['sniffer'] === undefined || rawConfig['sniffer'] === null) {
       rawConfig['sniffer'] = defaultSnifferConfig();
+    }
+    // 关闭订阅自带的 DNS 监听端口：TUN 的 53 已在进程内劫持，
+    // 这个端口只会在本机（甚至 Wi-Fi）上多开一个无需鉴权的解析器。
+    const dnsConfig = rawConfig['dns'] as Record<string, Object | undefined> | undefined;
+    if (dnsConfig !== undefined) {
+      dnsConfig['listen'] = '';
     }
 
     // 国内直连规则只在规则模式生效，开启后优先于宽泛国内分类规则。
@@ -864,7 +922,16 @@ class ClashVpnServiceImpl extends ClashVpnService {
     // 两代内核的成功返回值不同：仓库内 shipped 版返回空串，用本仓库 Go 源码重编后返回
     // {"status":"valid"}。只把 {"status":"invalid"...} 当失败，两种产物都能跑。
     if (result.length > 0 && result.indexOf('"status":"invalid"') >= 0) {
-      throw new Error('配置加载失败: ' + result);
+      let detail = result;
+      try {
+        const parsed = JSON.parse(result) as ConfigStatusResult;
+        if (typeof parsed.error === 'string') {
+          detail = localizeCoreError(parsed.error);
+        }
+      } catch (_) {
+        // 保留原始错误文本，便于诊断非 JSON 的内核响应。
+      }
+      throw new Error(I18n.t('vpn_profile_load_failed', detail));
     }
     this.monthlyAppliedProfileId = profileId;
     if (changingProfile) {
@@ -954,7 +1021,7 @@ class ClashVpnServiceImpl extends ClashVpnService {
   }
 
   private async testDelayBatch(request: RpcRequest): Promise<string> {
-    const encoded = this.stringParam(request, 0, '代理节点列表');
+    const encoded = this.stringParam(request, 0, I18n.t('rpc_param_batch'));
     const names = JSON.parse(encoded) as string[];
     // 分批测速：上百节点同时发起会形成并发风暴，挤占内核 RPC 通道拖慢其它请求。
     const batchSize = 8;
@@ -984,7 +1051,7 @@ class ClashVpnServiceImpl extends ClashVpnService {
   private stringParam(request: RpcRequest, index: number, name: string): string {
     const value = request.params[index];
     if (typeof value !== 'string' || value.length === 0) {
-      throw new Error(name + '不能为空');
+      throw new Error(I18n.t('rpc_param_empty', name));
     }
     return value;
   }

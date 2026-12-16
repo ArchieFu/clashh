@@ -2,6 +2,7 @@
 // 这里不接触文件、网络和 UI，方便在 hypium 中用合成数据直接测试；
 // ProfileRepository 只负责副作用，所有判断规则统一复用本文件。
 
+import { I18n } from 'proxy_core';
 import { parseYaml } from '../utils/YamlParser';
 
 const SUPPORTED_SCHEMES: string[] = [
@@ -35,7 +36,7 @@ export interface SubscriptionUrlInfo {
   secure: boolean;
   /** 可信的主机标识：不含 user:pass、端口、路径、查询参数与锚点；无法解析时为空串。 */
   host: string;
-  /** 面向用户的中文原因；通过时为空串。 */
+  /** 面向用户的原因；通过时为空串。 */
   reason: string;
 }
 
@@ -82,25 +83,25 @@ function firstIndexOfAny(value: string, chars: string): number {
 export function inspectSubscriptionUrl(rawValue: string, allowInsecureHttp: boolean = false): SubscriptionUrlInfo {
   const value = rawValue.trim();
   if (value.length === 0) {
-    return { valid: false, secure: false, host: '', reason: '订阅地址不能为空' };
+    return { valid: false, secure: false, host: '', reason: I18n.t('profile_url_empty') };
   }
   const lower = value.toLowerCase();
   const secure = lower.startsWith('https://');
   const insecure = lower.startsWith('http://');
   if (!secure && !insecure) {
-    return { valid: false, secure: false, host: '', reason: '订阅地址必须以 https:// 开头' };
+    return { valid: false, secure: false, host: '', reason: I18n.t('profile_url_https_required') };
   }
   const prefixLength = secure ? 'https://'.length : 'http://'.length;
   const host = hostOfAuthority(value.substring(prefixLength));
   if (host.length === 0) {
-    return { valid: false, secure: secure, host: '', reason: '订阅地址缺少主机名' };
+    return { valid: false, secure: secure, host: '', reason: I18n.t('profile_url_missing_host') };
   }
   if (!secure && !allowInsecureHttp) {
     return {
       valid: false,
       secure: false,
       host: host,
-      reason: '订阅地址使用 http 明文传输，订阅凭据可能被窃听；如确认风险，请选择继续使用'
+      reason: I18n.t('profile_url_http_insecure')
     };
   }
   return { valid: true, secure: secure, host: host, reason: '' };
@@ -112,7 +113,7 @@ export function inspectSubscriptionUrl(rawValue: string, allowInsecureHttp: bool
 
 export interface DownloadSizeVerdict {
   exceeded: boolean;
-  /** 面向用户的中文原因；未超限时为空串。 */
+  /** 面向用户的原因；未超限时为空串。 */
   reason: string;
 }
 
@@ -125,7 +126,7 @@ export function formatMegabytes(bytes: number): string {
 export function checkDownloadSize(declaredLength: number, receivedBytes: number, maxBytes: number): DownloadSizeVerdict {
   const limit = maxBytes > 0 ? maxBytes : 1;
   if (declaredLength > limit || receivedBytes > limit) {
-    return { exceeded: true, reason: `配置文件超过 ${formatMegabytes(limit)} MB 限制` };
+    return { exceeded: true, reason: I18n.t('profile_download_too_large', formatMegabytes(limit)) };
   }
   return { exceeded: false, reason: '' };
 }
@@ -170,7 +171,7 @@ export function parseContentLength(header: Object | undefined): number {
 
 export interface ConfigContentCheck {
   valid: boolean;
-  /** 面向用户的中文原因；通过时为空串。 */
+  /** 面向用户的原因；通过时为空串。 */
   reason: string;
   proxyCount: number;
   providerCount: number;
@@ -178,24 +179,24 @@ export interface ConfigContentCheck {
 
 export function inspectConfigContent(content: string): ConfigContentCheck {
   if (content.trim().length === 0) {
-    return invalidConfig('配置内容为空');
+    return invalidConfig(I18n.t('profile_content_empty'));
   }
   // yaml 库在遇到空文档/只有注释时会返回 null，这里用联合类型如实表达，避免 NullPointerException。
   let root: Record<string, Object | undefined> | null | undefined = undefined;
   try {
     root = parseYaml(content);
   } catch (error) {
-    return invalidConfig('不是合法的 YAML 文本');
+    return invalidConfig(I18n.t('profile_content_invalid_yaml'));
   }
   if (root === undefined || root === null || typeof root !== 'object' || Array.isArray(root)) {
-    return invalidConfig('配置顶层必须是 "键: 值" 映射结构');
+    return invalidConfig(I18n.t('profile_content_top_mapping'));
   }
   const map = root as Record<string, Object | undefined>;
   const proxies = map['proxies'];
   let proxyCount = 0;
   if (proxies !== undefined && proxies !== null) {
     if (!Array.isArray(proxies)) {
-      return invalidConfig('proxies 必须是 YAML 列表');
+      return invalidConfig(I18n.t('profile_content_proxies_list'));
     }
     proxyCount = proxies.length;
   }
@@ -203,12 +204,12 @@ export function inspectConfigContent(content: string): ConfigContentCheck {
   let providerCount = 0;
   if (providers !== undefined && providers !== null) {
     if (typeof providers !== 'object' || Array.isArray(providers)) {
-      return invalidConfig('proxy-providers 必须是 YAML 映射');
+      return invalidConfig(I18n.t('profile_content_providers_mapping'));
     }
     providerCount = Object.keys(providers as Record<string, Object>).length;
   }
   if (proxyCount === 0 && providerCount === 0) {
-    return invalidConfig('配置中没有可用的 proxies 或 proxy-providers（可能只有注释或空壳内容）');
+    return invalidConfig(I18n.t('profile_content_no_proxies'));
   }
   return { valid: true, reason: '', proxyCount: proxyCount, providerCount: providerCount };
 }
@@ -225,7 +226,7 @@ const MAX_INDEX_ENTRIES = 5000;
 
 export interface IndexInspection {
   valid: boolean;
-  /** 面向用户的中文原因；通过时为空串。 */
+  /** 面向用户的原因；通过时为空串。 */
   reason: string;
   profileCount: number;
   current: string;
@@ -233,43 +234,43 @@ export interface IndexInspection {
 
 export function inspectIndexContent(content: string | undefined): IndexInspection {
   if (content === undefined || content.trim().length === 0) {
-    return invalidIndex('配置索引不存在或为空');
+    return invalidIndex(I18n.t('profile_index_missing'));
   }
   // JSON.parse 对 null/数字等顶层值也可能成功，这里如实表达可空结果再逐项检查。
   let parsed: Object | null | undefined = undefined;
   try {
     parsed = JSON.parse(content) as Object | null;
   } catch (error) {
-    return invalidIndex('配置索引不是合法的 JSON');
+    return invalidIndex(I18n.t('profile_index_invalid_json'));
   }
   if (parsed === undefined || parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return invalidIndex('配置索引顶层必须是对象');
+    return invalidIndex(I18n.t('profile_index_top_object'));
   }
   const map = parsed as Record<string, Object | undefined>;
   const rawProfiles = map['profiles'];
   if (!Array.isArray(rawProfiles)) {
-    return invalidIndex('配置索引缺少 profiles 列表');
+    return invalidIndex(I18n.t('profile_index_missing_profiles'));
   }
   if (rawProfiles.length > MAX_INDEX_ENTRIES) {
-    return invalidIndex('配置索引条目数量异常');
+    return invalidIndex(I18n.t('profile_index_too_many'));
   }
   const seen: Set<string> = new Set<string>();
   for (let i = 0; i < rawProfiles.length; i++) {
     const item = rawProfiles[i] as Object | undefined;
     if (item === undefined || item === null || typeof item !== 'object' || Array.isArray(item)) {
-      return invalidIndex(`配置索引第 ${i + 1} 项格式错误`);
+      return invalidIndex(I18n.t('profile_index_item_invalid', i + 1));
     }
     const entry = item as Record<string, Object | undefined>;
     const uid = entry['uid'];
     const name = entry['name'];
     if (typeof uid !== 'string' || uid.length === 0) {
-      return invalidIndex(`配置索引第 ${i + 1} 项缺少 uid`);
+      return invalidIndex(I18n.t('profile_index_item_missing_uid', i + 1));
     }
     if (typeof name !== 'string') {
-      return invalidIndex(`配置索引第 ${i + 1} 项缺少名称`);
+      return invalidIndex(I18n.t('profile_index_item_missing_name', i + 1));
     }
     if (seen.has(uid)) {
-      return invalidIndex(`配置索引第 ${i + 1} 项 uid 重复`);
+      return invalidIndex(I18n.t('profile_index_item_duplicate_uid', i + 1));
     }
     seen.add(uid);
   }
@@ -333,7 +334,7 @@ export function planIndexRecovery(indexText: string | undefined, backupText: str
   if (backup.valid) {
     return {
       action: 'restore-backup',
-      reason: `配置索引损坏（${index.reason}），已从备份 index.json.bak 恢复`,
+      reason: I18n.t('profile_index_recovered_backup', index.reason),
       profiles: []
     };
   }
@@ -341,13 +342,13 @@ export function planIndexRecovery(indexText: string | undefined, backupText: str
   if (recovered.length > 0) {
     return {
       action: 'rebuild',
-      reason: `配置索引损坏（${index.reason}）且备份不可用，已从 ${recovered.length} 个配置文件重建索引`,
+      reason: I18n.t('profile_index_rebuilt', index.reason, recovered.length),
       profiles: recovered
     };
   }
   const reason = indexText === undefined && backupText === undefined
-    ? '尚未导入配置'
-    : `配置索引损坏（${index.reason}），且没有可恢复的配置文件`;
+    ? I18n.t('profile_index_none_imported')
+    : I18n.t('profile_index_corrupted_unrecoverable', index.reason);
   return { action: 'empty', reason: reason, profiles: [] };
 }
 

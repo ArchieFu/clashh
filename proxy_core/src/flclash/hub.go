@@ -61,9 +61,7 @@ func handleUpdateConfig(bytes []byte) string {
 	if err != nil {
 		return updateConfigResult(err)
 	}
-	raw.Tun.Enable = true
-	raw.Tun.AutoRoute = false
-	raw.Tun.AutoDetectInterface = false
+	sanitizeRuntimeRawConfig(&raw)
 
 	// Apply this profile's explicit choices independently of the optional global cache.
 	if err := applyConfigWithSelections(&raw, params.Params.SelectedMap); err != nil {
@@ -73,6 +71,36 @@ func handleUpdateConfig(bytes []byte) string {
 		state.CurrentState.CurrentProfileName = params.ProfileId
 	}
 	return updateConfigResult(nil)
+}
+
+// sanitizeRuntimeRawConfig：订阅/调用方不能决定宿主机的监听面。
+// ArkTS loadProfile 已做同样清洗；这里是无条件兜底，避免其他 RPC 入口绕过。
+func sanitizeRuntimeRawConfig(raw *config.RawConfig) {
+	raw.AllowLan = false
+	raw.BindAddress = "127.0.0.1"
+	raw.LanAllowedIPs = nil
+	raw.LanDisAllowedIPs = nil
+	raw.Port = 0
+	raw.SocksPort = 0
+	raw.RedirPort = 0
+	raw.TProxyPort = 0
+	if raw.MixedPort < 1024 || raw.MixedPort > 65535 {
+		raw.MixedPort = 7890
+	}
+	raw.Listeners = nil
+	raw.Tunnels = nil
+	raw.ShadowSocksConfig = ""
+	raw.VmessConfig = ""
+	raw.TuicServer = config.RawTuicServer{}
+	raw.Authentication = nil
+	raw.SkipAuthPrefixes = nil
+	// TUN 的 53 端口由内核在进程内劫持；这里不再额外开 DNS 监听端口。
+	raw.DNS.Listen = ""
+	raw.Tun.Enable = true
+	raw.Tun.AutoRoute = false
+	raw.Tun.AutoDetectInterface = false
+	raw.Tun.Stack = C.TunGvisor
+	raw.Tun.DNSHijack = []string{"any:53", "tcp://any:53"}
 }
 
 // handleShutdown：关闭内核

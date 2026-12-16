@@ -21,7 +21,7 @@ import { VpnControlService } from '../service/VpnControlService';
 import { pushBusyToForms, refreshAllCards, testCardDelays } from '../service/CardStateStore';
 import { backgroundKeeper } from '../service/BackgroundKeeper';
 import { recoverVpnIfNeeded } from '../service/VpnRecovery';
-import { AppState } from 'proxy_core';
+import { AppState, I18n } from 'proxy_core';
 
 const TAG = 'EntryAbility';
 const CARD_TOGGLE_METHOD = 'toggleVpnFromCard';
@@ -54,6 +54,7 @@ export default class EntryAbility extends UIAbility {
     hilog.info(0x0000, TAG, 'onCreate');
     // 初始化全局应用状态
     AppState.init(this.context.filesDir);
+    I18n.init(this.context.resourceManager);
     AppStorage.setOrCreate<number>('ClashH.foregroundEpoch', Date.now());
     AppStorage.setOrCreate<boolean>('ClashH.appForeground', true);
     AppStorage.setOrCreate<number>('ClashH.networkLossEpoch', 0);

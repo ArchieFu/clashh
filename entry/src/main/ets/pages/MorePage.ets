@@ -24,12 +24,13 @@ type ToolRoute = 'connections' | 'logs' | 'requests' | 'resources' | 'settings' 
 interface MoreItem {
   icon: Resource;
   title: ResourceStr;
-  desc: string;
+  desc: ResourceStr;
   route: ToolRoute;
 }
 
 interface MoreGroup {
-  title: string;
+  key: string;
+  title: ResourceStr;
   items: MoreItem[];
 }
 
@@ -45,19 +46,21 @@ export struct MorePage {
 
   private groups: MoreGroup[] = [
     {
-      title: '诊断',
+      key: 'diagnostics',
+      title: $r('app.string.tools_group_diagnostics'),
       items: [
-        { icon: $r('sys.symbol.connection'), title: '连接详情', desc: '实时连接 · 单条详情 · 网络诊断', route: 'connections' },
-        { icon: $r('sys.symbol.paperplane_fill'), title: '请求记录', desc: '内核记录的最近请求', route: 'requests' },
-        { icon: $r('sys.symbol.doc_text'), title: '日志', desc: '内核日志 · 支持脱敏显示', route: 'logs' },
-        { icon: $r('sys.symbol.archivebox_fill'), title: '资源', desc: 'Geo 数据文件状态', route: 'resources' },
+        { icon: $r('sys.symbol.connection'), title: $r('app.string.connections_title'), desc: $r('app.string.tools_connections_desc'), route: 'connections' },
+        { icon: $r('sys.symbol.paperplane_fill'), title: $r('app.string.requests_title'), desc: $r('app.string.tools_requests_desc'), route: 'requests' },
+        { icon: $r('sys.symbol.doc_text'), title: $r('app.string.logs_title'), desc: $r('app.string.tools_logs_desc'), route: 'logs' },
+        { icon: $r('sys.symbol.archivebox_fill'), title: $r('app.string.resources_title'), desc: $r('app.string.tools_resources_desc'), route: 'resources' },
       ]
     },
     {
-      title: '应用',
+      key: 'app',
+      title: $r('app.string.tools_group_app'),
       items: [
-        { icon: $r('sys.symbol.gearshape_fill'), title: $r('app.string.settings_page_title'), desc: '语言 · 外观 · DNS · 端口 · 国内直连', route: 'settings' },
-        { icon: $r('sys.symbol.info_circle_fill'), title: '关于', desc: '版本与说明', route: 'about' },
+        { icon: $r('sys.symbol.gearshape_fill'), title: $r('app.string.settings_page_title'), desc: $r('app.string.tools_settings_desc'), route: 'settings' },
+        { icon: $r('sys.symbol.info_circle_fill'), title: $r('app.string.about_title'), desc: $r('app.string.tools_about_desc'), route: 'about' },
       ]
     }
   ];
@@ -107,8 +110,8 @@ export struct MorePage {
             .width('100%')
             .alignItems(HorizontalAlign.Start)
             .margin({ top: 8 })
-          }, (group: MoreGroup) => group.title)
-          Text('桌面卡片与后台通知由系统保持连接时自动维护，不在此设开关。')
+          }, (group: MoreGroup) => group.key)
+          Text($r('app.string.tools_footer'))
             .fontSize(11)
             .fontColor($r('app.color.text_secondary'))
             .width('100%')

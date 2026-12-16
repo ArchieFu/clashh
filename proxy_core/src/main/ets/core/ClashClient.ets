@@ -10,6 +10,7 @@
 
 import { socket } from '@kit.NetworkKit';
 import { common } from '@kit.AbilityKit';
+import { I18n } from '../common/I18n';
 import { RpcMethod, RpcRequest, RpcResult } from './RpcProtocol';
 import {
   encodeFrame,
@@ -141,7 +142,7 @@ export class ClashClient {
         console.warn('[ClashClient] 关闭连接失败: ' + (error as Error).message);
       }
     }
-    this.rejectPendingRequests('连接已断开');
+    this.rejectPendingRequests(I18n.t('rpc_disconnected'));
     this.setState(ClashClientState.Disconnected);
   }
 
@@ -155,12 +156,11 @@ export class ClashClient {
     return new Promise((resolve, reject) => {
       const client: socket.LocalSocket | null = this.client;
       if (this.state !== ClashClientState.Connected || !client) {
-        reject(new Error('[ClashClient] 未连接'));
+        reject(new Error(I18n.t('rpc_not_connected')));
         return;
       }
       if (this.pendingRequests.size >= CLASH_CLIENT_MAX_PENDING_REQUESTS) {
-        reject(new Error('[ClashClient] 挂起请求过多（上限 ' +
-          String(CLASH_CLIENT_MAX_PENDING_REQUESTS) + '），请稍后重试'));
+        reject(new Error(I18n.t('rpc_too_many_pending', CLASH_CLIENT_MAX_PENDING_REQUESTS)));
         return;
       }
       const key = ++this.requestSeq;
@@ -169,17 +169,17 @@ export class ClashClient {
       try {
         frame = encodeFrame(req);
       } catch (error) {
-        reject(new Error('[ClashClient] 请求序列化失败: ' + (error as Error).message));
+        reject(new Error(I18n.t('rpc_serialize_failed', (error as Error).message)));
         return;
       }
       // 超长帧服务端必然按协议错误断开，不如在本地拒绝，避免整条连接被拖垮。
       if (frame.byteLength > RPC_MAX_FRAME_BYTES) {
-        reject(new Error('[ClashClient] 请求帧超过 ' + String(RPC_MAX_FRAME_BYTES) + ' 字节上限'));
+        reject(new Error(I18n.t('rpc_frame_too_large', RPC_MAX_FRAME_BYTES)));
         return;
       }
       const timer = setTimeout(() => {
         this.pendingRequests.delete(key);
-        reject(new Error(`[ClashClient] 请求超时: ${RpcMethod[method]}`));
+        reject(new Error(I18n.t('rpc_request_timeout', RpcMethod[method])));
       }, timeoutMs);
       this.pendingRequests.set(key, { resolve: resolve, reject: reject, timer: timer });
       client.send({
@@ -265,10 +265,14 @@ export class ClashClient {
     if (pending) {
       clearTimeout(pending.timer);
       this.pendingRequests.delete(result.key);
-      if (result.error) {
+      if (result.error !== undefined) {
         pending.reject(new Error(result.error));
+      } else if (result.result === undefined) {
+        // 既没有 result 也没有 error 的帧属于协议错误；不能当成成功空串，
+        // 否则原生侧的失败（例如字符串 reject）会被静默吞掉。
+        pending.reject(new Error(I18n.t('rpc_missing_result')));
       } else {
-        pending.resolve(result.result ?? '');
+        pending.resolve(result.result);
       }
     }
   }
@@ -285,7 +289,7 @@ export class ClashClient {
     this.frameDecoder.reset();
     const closingClient = this.client;
     this.client = null;
-    this.rejectPendingRequests('RPC 分帧错误，连接已断开');
+    this.rejectPendingRequests(I18n.t('rpc_framing_disconnected'));
     this.setState(ClashClientState.Disconnected);
     if (closingClient) {
       closingClient.off('message');
@@ -300,7 +304,7 @@ export class ClashClient {
   private handleClose(): void {
     this.client = null;
     this.frameDecoder.reset();
-    this.rejectPendingRequests('连接已关闭');
+    this.rejectPendingRequests(I18n.t('rpc_connection_closed'));
     this.setState(ClashClientState.Disconnected);
   }
 

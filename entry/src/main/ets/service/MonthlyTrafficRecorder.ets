@@ -11,6 +11,7 @@
 // - 展示/汇总不依赖配置仍存在：账本行 union 当前配置，已删除配置显示占位名，总额不变。
 
 import { common } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
 import { fileIo } from '@kit.CoreFileKit';
 
 /** 每个配置在本月的字节数。profileId 是配置仓库的稳定 uid。 */
@@ -641,7 +642,20 @@ export class MonthlyTrafficRecorder {
         } finally {
           await fileIo.close(f);
         }
-        await fileIo.rename(temporary, this.path);
+        try {
+          await fileIo.rename(temporary, this.path);
+        } catch (error) {
+          // 个别文件系统不允许 rename 覆盖已有文件：退回“先删旧文件再改名”。
+          if ((error as BusinessError).code !== 13900015) {
+            throw error as Error;
+          }
+          try {
+            await fileIo.unlink(this.path);
+          } catch (unlinkError) {
+            // 目标不存在时继续尝试 rename。
+          }
+          await fileIo.rename(temporary, this.path);
+        }
         if (this.pending === serialized) {
           this.pending = '';
         }

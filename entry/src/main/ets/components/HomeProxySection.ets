@@ -8,6 +8,8 @@ import { showClashToast } from '../common/ClashPopup';
 import { ProxyViewModel } from '../viewmodel/ProxyViewModel';
 import { HomeProxyListDataSource, HomeProxyListRow } from '../viewmodel/HomeProxyListDataSource';
 import { common } from '@kit.AbilityKit';
+import { I18n } from 'proxy_core';
+import { groupDisplayName } from '../service/ShareLinkModel';
 
 // 延迟着色阈值（ms），与原代理页保持一致。
 const DELAY_GOOD_MS = 280;
@@ -110,9 +112,9 @@ export struct HomeProxySection {
   private async selectProxy(groupName: string, proxyName: string): Promise<void> {
     try {
       await this.vm.selectProxy(groupName, proxyName);
-      this.toast('已选择：' + proxyName);
+      this.toast(I18n.t('proxy_selected', proxyName));
     } catch (error) {
-      this.toast('切换失败：' + (error as Error).message);
+      this.toast(I18n.t('proxy_switch_failed', (error as Error).message));
     }
   }
 
@@ -332,7 +334,7 @@ export struct HomeProxySection {
       Row() {
         Text(row.icon)
           .fontSize(16)
-        Text(row.group)
+        Text(groupDisplayName(row.group))
           .fontSize(14)
           .fontWeight(FontWeight.Medium)
           .margin({ left: 8 })

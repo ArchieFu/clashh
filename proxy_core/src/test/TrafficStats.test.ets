@@ -1,6 +1,6 @@
 import { describe, it, expect } from '@ohos/hypium';
 import {
-  APP_ATTRIBUTION_UNAVAILABLE_REASON,
+  appAttributionUnavailableReason,
   SESSION_ANCHOR_VERSION,
   TRAFFIC_MAX_CLOSED_GROUPS,
   TRAFFIC_UNKNOWN_EGRESS,
@@ -87,7 +87,7 @@ export default function trafficStatsTest() {
       expect(b.byEgress[TRAFFIC_UNKNOWN_EGRESS].download).assertEqual(40);
       expect(b.unattributed.flows).assertEqual(1);
       expect(b.appAttributed.flows).assertEqual(1);
-      expect(APP_ATTRIBUTION_UNAVAILABLE_REASON.length > 0).assertTrue();
+      expect(appAttributionUnavailableReason().length > 0).assertTrue();
     });
 
     it('mergesActiveAndClosed', 0, () => {

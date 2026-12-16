@@ -29,25 +29,25 @@ export struct AboutPage {
             Text('ClashH').fontSize(22).fontWeight(FontWeight.Bold)
             Text(this.appVersion).fontSize(13).fontColor($r('app.color.text_tertiary'))
           }.padding({ top: 24, bottom: 16 }).width('100%')
-          this.InfoItem('项目', 'ClashH')
-          this.InfoItem('内核', 'mihomo')
-          this.InfoItem('技术栈', 'ArkTS / HarmonyOS / NAPI')
-          this.InfoItem('开源', 'GPL-3.0')
-          this.InfoItem('作者', 'ClashH Team')
-          Text('仅供学习研究使用，请勿用于非法用途。')
+          this.InfoItem($r('app.string.about_project'), 'ClashH')
+          this.InfoItem($r('app.string.about_core'), 'mihomo')
+          this.InfoItem($r('app.string.about_stack'), 'ArkTS / HarmonyOS / NAPI')
+          this.InfoItem($r('app.string.about_license'), 'GPL-3.0')
+          this.InfoItem($r('app.string.about_author'), 'ClashH Team')
+          Text($r('app.string.about_disclaimer'))
             .fontSize(12).fontColor($r('app.color.text_tertiary'))
             .padding({ top: 12, left: 12, right: 12 })
         }.padding({ left: 12, right: 12, top: 12, bottom: 24 })
           .width('100%').alignItems(HorizontalAlign.Start)
       }.width('100%').constraintSize({ maxWidth: 720 }).scrollBar(BarState.Off)
     }
-    .title('关于', this.destinationTitle)
+    .title($r('app.string.about_title'), this.destinationTitle)
     .hideBackButton(false)
     .width('100%').height('100%').backgroundColor($r('app.color.background'))
   }
 
   @Builder
-  InfoItem(label: string, value: string) {
+  InfoItem(label: ResourceStr, value: string) {
     Row() {
       Text(label).fontSize(13).fontColor($r('app.color.text_tertiary')).width(72)
       Text(value).fontSize(13).fontColor($r('app.color.text_primary')).layoutWeight(1)

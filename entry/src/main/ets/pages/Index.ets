@@ -5,6 +5,7 @@ import { EdgeToEdgeScroll, ScrollInsets } from '../common/EdgeToEdgeScroll';
 import { HomePage } from './HomePage';
 import { ConfigurationPage } from './ConfigurationPage';
 import { MorePage } from './MorePage';
+import { I18n } from 'proxy_core';
 
 /** 本版只展示首页、配置、工具。 */
 const TAB_HOME = 0;
@@ -93,7 +94,7 @@ struct Index {
 
   /** 使用系统 Symbol，选中态与文字共享品牌色。 */
   @Builder
-  TabBuilder(index: number, icon: Resource, label: string) {
+  TabBuilder(index: number, icon: Resource, label: Resource, labelKey: string) {
     Column({ space: 1 }) {
       SymbolGlyph(icon)
         .fontSize(20)
@@ -109,7 +110,7 @@ struct Index {
     .backgroundColor(Color.Transparent)
     .onClick(() => { this.currentIndex = index; })
     .accessibilityText(label)
-    .accessibilityDescription(`切换到${label}页面`)
+    .accessibilityDescription(I18n.t('tab_switch_desc', I18n.t(labelKey)))
   }
 
   @Builder
@@ -125,13 +126,13 @@ struct Index {
     HdsTabs({ barPosition: BarPosition.End, index: this.currentIndex }) {
       TabContent() { this.TransparentTab() }
         .backgroundColor(Color.Transparent)
-        .tabBar(this.TabBuilder(TAB_HOME, $r('sys.symbol.house_fill'), '首页'))
+        .tabBar(this.TabBuilder(TAB_HOME, $r('sys.symbol.house_fill'), $r('app.string.tab_home'), 'tab_home'))
       TabContent() { this.TransparentTab() }
         .backgroundColor(Color.Transparent)
-        .tabBar(this.TabBuilder(TAB_CONFIG, $r('sys.symbol.doc_text_fill'), '配置'))
+        .tabBar(this.TabBuilder(TAB_CONFIG, $r('sys.symbol.doc_text_fill'), $r('app.string.tab_config'), 'tab_config'))
       TabContent() { this.TransparentTab() }
         .backgroundColor(Color.Transparent)
-        .tabBar(this.TabBuilder(TAB_TOOLS, $r('sys.symbol.square_grid_2x2'), '工具'))
+        .tabBar(this.TabBuilder(TAB_TOOLS, $r('sys.symbol.square_grid_2x2'), $r('app.string.tab_more'), 'tab_more'))
     }
     // 固定高度只负责胶囊和材质采样；真实底边由可扩展的外层视口负责。
     .width('100%').height(DOCK_HOST_HEIGHT)
