@@ -1,6 +1,14 @@
 # ClashH 官网
 
-主仓库 `website/` 下的 Vue 3 + Vite 官网工程骨架，当前为占位页，待替换为正式官网内容。
+主仓库 `website/` 下的 ClashH 产品官网，基于 Vue 3 + Vite 构建的单页落地页：
+
+- 首屏实时演示（连接状态、模式切换、节点测速与流量统计，纯前端模拟；界面还原真机首页与悬浮光感 Dock）
+- 亮点区：桌面卡片快速连接（2×1 小卡片与 2×2 卡片示意，可点小火箭演示）、原生鸿蒙界面、后台保活、开源透明
+- 界面实景：首页 / 配置 / 工具三组真机截图、键盘可切换的 Tab 与放大预览
+- 「幕后」四层接力：界面层 → 进程通信 → 内核层 → 系统层
+- 发布边界、普通用户向的四步安装引导与「有谱助手」侧载工具预告
+
+所有产品表述以仓库文档、`LICENSE` 与 `NOTICE.md` 为准；官网只发布源码，不提供安装包、代理服务或订阅，内核与安装包均由使用者在本机构建。
 
 ## 本地开发
 
@@ -26,10 +34,26 @@ npm run preview
 website/
 ├── index.html
 ├── vite.config.js
+├── public/
+│   ├── brand/            # 品牌图标（取自应用资源）
+│   ├── previews/         # 已脱敏的界面截图
+│   └── favicon.png
 └── src/
-    ├── main.js
+    ├── main.js           # 应用入口与 v-reveal 指令
+    ├── data/content.js   # 导航与文档链接
     ├── pages/HomePage.vue
-    └── styles/site.css
+    ├── styles/site.css   # 全局设计令牌与工具类
+    └── components/
+        ├── SiteNav.vue
+        ├── HeroSection.vue
+        ├── LiveDemo.vue
+        ├── HighlightsSection.vue
+        ├── FeatureSection.vue
+        ├── ArchitectureSection.vue
+        ├── BoundariesSection.vue
+        ├── QuickstartSection.vue
+        ├── SiteFooter.vue
+        └── AppIcon.vue
 ```
 
 公开图片等静态资源放在 `public/` 下，通过 `/文件名` 引用；新增多页入口时在 `vite.config.js` 的 `rollupOptions.input` 和 `src/main.js` 的 `pages` 中登记。
