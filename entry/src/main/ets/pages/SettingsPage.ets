@@ -9,19 +9,7 @@ import { i18n } from '@kit.LocalizationKit';
 import { promptAction, window } from '@kit.ArkUI';
 import { ClashClient, ClashClientState, I18n, RpcMethod } from 'proxy_core';
 
-/** 设置分组模型：DNS / 端口 / 国内直连固定在“高级设置”分组内。 */
-interface SettingGroup {
-  title: ResourceStr;
-  items: SettingItem[];
-}
-
-/** 设置项模型 */
-interface SettingItem {
-  icon: Resource;
-  title: string;
-  value: string;
-  action: 'language' | 'theme' | 'dns' | 'port' | 'domestic' | 'about';
-}
+type SettingAction = 'language' | 'theme' | 'dns' | 'port' | 'domestic' | 'about';
 
 interface SettingsEditorArgs {
   title: string;
@@ -88,11 +76,51 @@ const KEY_DNS = 'dns';
 const KEY_PORT = 'mixedPort';
 const KEY_DOMESTIC_DIRECT = 'domesticDirect';
 const KEY_MODE = 'mode';
+const SETTINGS_COPY_KEYS: string[] = [
+  'settings_page_title',
+  'settings_group_general',
+  'settings_group_advanced',
+  'settings_group_about',
+  'settings_item_language',
+  'settings_item_theme',
+  'settings_item_dns',
+  'settings_item_port',
+  'settings_item_domestic',
+  'about_title',
+  'settings_language_zh',
+  'settings_follow_system',
+  'settings_theme_light',
+  'settings_theme_dark',
+  'settings_default',
+  'settings_off',
+  'settings_domestic_current_invalid',
+  'settings_domestic_rule_valid',
+  'experience_settings_hint',
+  'settings_pick_language',
+  'settings_pick_theme',
+  'settings_dns_title',
+  'settings_port_title',
+  'settings_dns_desc',
+  'settings_port_desc',
+  'settings_dns_placeholder',
+  'settings_dns_save_failed',
+  'settings_dns_reset',
+  'settings_dns_saved',
+  'settings_port_invalid',
+  'settings_port_save_failed',
+  'settings_domestic_enabled',
+  'settings_domestic_disabled',
+  'settings_domestic_inactive',
+  'settings_domestic_rule_only'
+];
 
 @Component
 export struct SettingsPage {
   private destinationTitle: NavigationTitleOptions = immersiveDestinationTitle();
+  onOpenAbout: () => void = () => {};
   @State language: string = 'auto';
+  @State private pageCopy: Record<string, string> = {};
+  @StorageLink('ClashH.localeEpoch') @Watch('onPageLocaleChanged') private localeEpoch: number = 0;
   @State theme: string = 'auto';
   @State customDns: string = '';
   @State mixedPort: string = '7890';
@@ -124,9 +152,39 @@ export struct SettingsPage {
       this.domesticDirect = Boolean(await this.store.get(KEY_DOMESTIC_DIRECT, true));
       this.runtimeMode = String(await this.store.get(KEY_MODE, '')).trim().toLowerCase();
       this.applyTheme(this.theme);
+      this.refreshPageCopy();
     } catch (e) {
       console.error('[Settings] 加载失败:', (e as Error).message);
     }
+  }
+
+  /** 当前导航页可能仍持有旧的资源配置。仅为这一个页读取指定语言的原生资源，
+   * 不修改全局资源管理器或系统跟随设置，也不用跳转页面来刷新。 */
+  private refreshPageCopy(): void {
+    try {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const manager = context.resourceManager;
+      const locale: string = this.language === 'auto' ? i18n.System.getSystemLanguage() : this.language;
+      const configuration = manager.getOverrideConfiguration();
+      configuration.locale = locale;
+      const scoped = manager.getOverrideResourceManager(configuration);
+      const copy: Record<string, string> = {};
+      for (const key of SETTINGS_COPY_KEYS) {
+        copy[key] = scoped.getStringByNameSync(key);
+      }
+      this.pageCopy = copy;
+    } catch (error) {
+      console.warn('[Settings] 当前页语言资源更新失败: ' + (error as Error).message);
+      this.pageCopy = {};
+    }
+  }
+
+  private onPageLocaleChanged(): void {
+    this.refreshPageCopy();
+  }
+
+  private pageText(key: string): string {
+    return this.pageCopy[key] ?? I18n.t(key);
   }
 
   async saveKey(key: string, value: string | number | boolean): Promise<boolean> {
@@ -154,32 +212,49 @@ export struct SettingsPage {
     }
   }
 
-  onItemClick(item: SettingItem): void {
-    switch (item.action) {
+  onItemClick(action: SettingAction): void {
+    switch (action) {
       case 'language': this.pickLanguage(); break;
       case 'theme': this.pickTheme(); break;
       case 'dns': this.openDnsEditor(); break;
       case 'port': this.openPortEditor(); break;
       case 'domestic': this.toggleDomesticDirect(); break;
-      case 'about': this.showAbout(); break;
+      case 'about': this.onOpenAbout(); break;
     }
   }
 
   async pickLanguage(): Promise<void> {
     try {
       const result = await showClashDialog(this.getUIContext(), {
-        title: I18n.t('settings_pick_language'),
+        title: this.pageText('settings_pick_language'),
         buttons: [
-          { text: I18n.t('settings_follow_system'), color: $r('app.color.brand') },
-          { text: I18n.t('settings_language_zh'), color: $r('app.color.text_primary') },
-          { text: 'English', color: $r('app.color.text_primary') },
+          { text: this.pageText('settings_follow_system'), color: this.language === 'auto' ? $r('app.color.brand') : $r('app.color.text_primary') },
+          { text: this.pageText('settings_language_zh'), color: this.language === 'zh-CN' ? $r('app.color.brand') : $r('app.color.text_primary') },
+          { text: 'English', color: this.language === 'en-US' ? $r('app.color.brand') : $r('app.color.text_primary') },
         ]
       }, SETTINGS_MODAL_TINT);
       const choices: string[] = ['auto', 'zh-CN', 'en-US'];
-      this.language = choices[result.index] ?? 'auto';
-      await this.saveKey(KEY_LANGUAGE, this.language);
-      i18n.System.setAppPreferredLanguage(this.language === 'auto' ? 'default' : this.language);
-      this.toast(I18n.t('settings_language_saved', this.languageLabel(this.language)));
+      if (result.index < 0 || result.index >= choices.length) return;
+      const nextLanguage: string = choices[result.index];
+      const previousLanguage: string = this.language;
+      if (!await this.saveKey(KEY_LANGUAGE, nextLanguage)) return;
+      try {
+        i18n.System.setAppPreferredLanguage(nextLanguage === 'auto' ? 'default' : nextLanguage);
+        // default 持久化偏好仅保证冷启动生效；运行中的应用另用原生全局配置切换。
+        const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+        const effective = nextLanguage === 'auto' ? i18n.System.getSystemLanguage() : nextLanguage;
+        context.getApplicationContext().setLanguage(effective);
+        AppStorage.setOrCreate<string>('ClashH.runtimeFollowLocale', nextLanguage === 'auto' ? effective : '');
+        this.language = nextLanguage;
+        // 不等待框架异步配置更新；当前页用实际目标语言读取本地资源。
+        this.refreshPageCopy();
+      } catch (error) {
+        await this.saveKey(KEY_LANGUAGE, previousLanguage);
+        try {
+          i18n.System.setAppPreferredLanguage(previousLanguage === 'auto' ? 'default' : previousLanguage);
+        } catch (_) {}
+        throw error as Error;
+      }
     } catch (error) {
       console.warn('[Settings] 切换语言失败: ' + (error as Error).message);
     }
@@ -188,16 +263,18 @@ export struct SettingsPage {
   async pickTheme(): Promise<void> {
     try {
       const result = await showClashDialog(this.getUIContext(), {
-        title: I18n.t('settings_pick_theme'),
+        title: this.pageText('settings_pick_theme'),
         buttons: [
-          { text: I18n.t('settings_follow_system'), color: $r('app.color.brand') },
-          { text: I18n.t('settings_theme_light'), color: $r('app.color.text_primary') },
-          { text: I18n.t('settings_theme_dark'), color: $r('app.color.text_primary') },
+          { text: this.pageText('settings_follow_system'), color: this.theme === 'auto' ? $r('app.color.brand') : $r('app.color.text_primary') },
+          { text: this.pageText('settings_theme_light'), color: this.theme === 'light' ? $r('app.color.brand') : $r('app.color.text_primary') },
+          { text: this.pageText('settings_theme_dark'), color: this.theme === 'dark' ? $r('app.color.brand') : $r('app.color.text_primary') },
         ]
       }, SETTINGS_MODAL_TINT);
       const choices: string[] = ['auto', 'light', 'dark'];
-      this.theme = choices[result.index] ?? 'auto';
-      await this.saveKey(KEY_THEME, this.theme);
+      if (result.index < 0 || result.index >= choices.length) return;
+      const nextTheme: string = choices[result.index];
+      if (!await this.saveKey(KEY_THEME, nextTheme)) return;
+      this.theme = nextTheme;
       this.applyTheme(this.theme);
       this.toast(I18n.t('settings_theme_switched', this.themeLabel(this.theme)));
     } catch (error) {
@@ -230,7 +307,7 @@ export struct SettingsPage {
   private async openEditor(kind: 'dns' | 'port'): Promise<void> {
     if (this.activeEditor !== undefined || this.savingEditor) return;
     const isDns: boolean = kind === 'dns';
-    const label: string = isDns ? I18n.t('settings_dns_title') : I18n.t('settings_port_title');
+    const label: string = isDns ? this.pageText('settings_dns_title') : this.pageText('settings_port_title');
     this.activeEditor = kind;
     this.closeEditorWhenReady = false;
     const generation: number = ++this.editorGeneration;
@@ -238,8 +315,8 @@ export struct SettingsPage {
       const width: Dimension = await this.editorWidth();
       const args: SettingsEditorArgs = {
         title: label,
-        description: isDns ? I18n.t('settings_dns_desc') : I18n.t('settings_port_desc'),
-        placeholder: isDns ? I18n.t('settings_dns_placeholder') : '7890',
+        description: isDns ? this.pageText('settings_dns_desc') : this.pageText('settings_port_desc'),
+        placeholder: isDns ? this.pageText('settings_dns_placeholder') : '7890',
         value: isDns ? this.dnsInput : this.portInput,
         numeric: !isDns,
         width: typeof width === 'number' ? width : '100%',
@@ -297,13 +374,13 @@ export struct SettingsPage {
     this.savingEditor = true;
     try {
       if (!(await this.saveKey(KEY_DNS, value))) {
-        this.toast(I18n.t('settings_dns_save_failed'));
+        this.toast(this.pageText('settings_dns_save_failed'));
         return;
       }
       this.customDns = value;
       this.closeEditor();
       await this.applyCoreSettings();
-      this.toast(this.customDns === '' ? I18n.t('settings_dns_reset') : I18n.t('settings_dns_saved'));
+      this.toast(this.customDns === '' ? this.pageText('settings_dns_reset') : this.pageText('settings_dns_saved'));
     } finally {
       this.savingEditor = false;
     }
@@ -320,13 +397,13 @@ export struct SettingsPage {
     const value = this.portInput.trim();
     const port = Number(value);
     if (!/^[0-9]{4,5}$/.test(value) || port < 1024 || port > 65535) {
-      this.toast(I18n.t('settings_port_invalid'));
+      this.toast(this.pageText('settings_port_invalid'));
       return;
     }
     this.savingEditor = true;
     try {
       if (!(await this.saveKey(KEY_PORT, port))) {
-        this.toast(I18n.t('settings_port_save_failed'));
+        this.toast(this.pageText('settings_port_save_failed'));
         return;
       }
       this.mixedPort = String(port);
@@ -358,28 +435,14 @@ export struct SettingsPage {
     this.closeEditorWhenReady = false;
   }
 
-  showAbout(): void {
-    try {
-      showClashDialog(this.getUIContext(), {
-        title: I18n.t('settings_about_title'),
-        message: I18n.t('settings_about_message'),
-        buttons: [{ text: I18n.t('common_close'), color: $r('app.color.brand') }]
-      }, SETTINGS_MODAL_TINT).catch((error: Error) => {
-        console.warn('[Settings] 显示关于对话框失败: ' + error.message);
-      });
-    } catch (error) {
-      console.warn('[Settings] 显示关于对话框失败: ' + (error as Error).message);
-    }
-  }
-
   /** 规则模式下开启/关闭国内直连；连接中通过 SetOptionState 重载配置。 */
   async toggleDomesticDirect(): Promise<void> {
     const previousValue = this.domesticDirect;
     this.domesticDirect = !this.domesticDirect;
     await this.saveKey(KEY_DOMESTIC_DIRECT, this.domesticDirect);
-    const label = this.domesticDirect ? I18n.t('settings_domestic_enabled') : I18n.t('settings_domestic_disabled');
+    const label = this.domesticDirect ? this.pageText('settings_domestic_enabled') : this.pageText('settings_domestic_disabled');
     const inactiveMode = this.runtimeMode === 'global' || this.runtimeMode === 'direct';
-    const modeHint = inactiveMode ? I18n.t('settings_domestic_inactive') : I18n.t('settings_domestic_rule_only');
+    const modeHint = inactiveMode ? this.pageText('settings_domestic_inactive') : this.pageText('settings_domestic_rule_only');
     if (this.client.getState() !== ClashClientState.Connected) {
       this.toast(I18n.t('settings_domestic_connect_later', label, modeHint));
       return;
@@ -417,87 +480,76 @@ export struct SettingsPage {
     }
   }
 
-  languageLabel(lang: string): string {
-    if (lang === 'zh-CN') return I18n.t('settings_language_zh');
-    if (lang === 'en-US') return 'English';
-    return I18n.t('settings_follow_system');
-  }
-
   themeLabel(theme: string): string {
-    if (theme === 'light') return I18n.t('settings_theme_light');
-    if (theme === 'dark') return I18n.t('settings_theme_dark');
-    return I18n.t('settings_follow_system');
+    if (theme === 'light') return this.pageText('settings_theme_light');
+    if (theme === 'dark') return this.pageText('settings_theme_dark');
+    return this.pageText('settings_follow_system');
   }
 
-  domesticDirectValue(): string {
-    if (this.runtimeMode === 'global' || this.runtimeMode === 'direct') {
-      return I18n.t('settings_domestic_current_invalid');
+  // 当前设置值读取有效语言的资源快照及真实偏好。
+  private settingValue(action: SettingAction): string {
+    switch (action) {
+      case 'language':
+        if (this.language === 'zh-CN') return this.pageText('settings_language_zh');
+        if (this.language === 'en-US') return 'English';
+        return this.pageText('settings_follow_system');
+      case 'theme':
+        if (this.theme === 'light') return this.pageText('settings_theme_light');
+        if (this.theme === 'dark') return this.pageText('settings_theme_dark');
+        return this.pageText('settings_follow_system');
+      case 'dns':
+        return this.customDns === '' ? this.pageText('settings_default') : this.customDns;
+      case 'port':
+        return this.mixedPort;
+      case 'domestic':
+        if (!this.domesticDirect) return this.pageText('settings_off');
+        return this.runtimeMode === 'global' || this.runtimeMode === 'direct' ?
+          this.pageText('settings_domestic_current_invalid') : this.pageText('settings_domestic_rule_valid');
+      case 'about':
+        return '';
     }
-    return I18n.t('settings_domestic_rule_valid');
   }
 
-  // DNS / 端口 / 国内直连统一归入“高级设置”组，工具页其他子页不再重复这些入口。
-  groups(): SettingGroup[] {
-    return [
-      {
-        title: $r('app.string.settings_group_general'), items: [
-          { icon: $r('sys.symbol.globe_and_keyboard'), title: I18n.t('settings_item_language'), value: this.languageLabel(this.language), action: 'language' },
-          { icon: $r('sys.symbol.paintbrush_fill'), title: I18n.t('settings_item_theme'), value: this.themeLabel(this.theme), action: 'theme' },
-        ]
-      },
-      {
-        title: $r('app.string.settings_group_advanced'), items: [
-          { icon: $r('sys.symbol.wifi_router_fill'), title: I18n.t('settings_item_dns'), value: this.customDns === '' ? I18n.t('settings_default') : this.customDns, action: 'dns' },
-          { icon: $r('sys.symbol.connection'), title: I18n.t('settings_item_port'), value: this.mixedPort, action: 'port' },
-          { icon: $r('sys.symbol.network_acceleration'), title: I18n.t('settings_item_domestic'), value: this.domesticDirect ? this.domesticDirectValue() : I18n.t('settings_off'), action: 'domestic' },
-        ]
-      },
-      {
-        title: $r('app.string.settings_group_about'), items: [
-          { icon: $r('sys.symbol.info_circle_fill'), title: I18n.t('about_title'), value: 'v0.2.0', action: 'about' },
-        ]
-      },
-    ];
-  }
-
+  // 固定设置项直接声明，避免 ForEach 的旧对象被复用导致语言和选择值不刷新。
   build() {
     NavDestination() {
       Column() {
         List({ space: 10 }) {
-          ForEach(this.groups(), (group: SettingGroup) => {
-            ListItem() {
-              Column({ space: 6 }) {
-                Text(group.title)
-                  .fontSize(12)
-                  .fontColor($r('app.color.text_secondary'))
-                  .width('100%')
-                  .padding({ left: 4 })
-                Column({ space: 0 }) {
-                  ForEach(group.items, (item: SettingItem) => {
-                    this.SettingRow(item)
-                  }, (item: SettingItem) => item.title)
-                }
-                .width('100%')
-                .backgroundColor($r('app.color.container_background'))
-                .borderRadius(12)
-                .clip(true)
-              }
-              .width('100%')
-              .alignItems(HorizontalAlign.Start)
-            }
-          }, (group: SettingGroup, idx: number) => `group-${idx}`)
+          ListItem() {
+            Column({ space: 6 }) {
+              this.GroupTitle('settings_group_general')
+              Column({ space: 0 }) {
+                this.SettingRow($r('sys.symbol.globe_and_keyboard'), 'settings_item_language', 'language')
+                this.SettingRow($r('sys.symbol.paintbrush_fill'), 'settings_item_theme', 'theme')
+              }.width('100%').backgroundColor($r('app.color.container_background')).borderRadius(12).clip(true)
+            }.width('100%').alignItems(HorizontalAlign.Start)
+          }
+          ListItem() {
+            Column({ space: 6 }) {
+              this.GroupTitle('settings_group_advanced')
+              Column({ space: 0 }) {
+                this.SettingRow($r('sys.symbol.wifi_router_fill'), 'settings_item_dns', 'dns')
+                this.SettingRow($r('sys.symbol.connection'), 'settings_item_port', 'port')
+                this.SettingRow($r('sys.symbol.network_acceleration'), 'settings_item_domestic', 'domestic')
+              }.width('100%').backgroundColor($r('app.color.container_background')).borderRadius(12).clip(true)
+              Text(this.pageText('experience_settings_hint')).fontSize(12)
+                .width('100%').padding({ left: 4, right: 4 }).fontColor($r('app.color.text_secondary'))
+            }.width('100%').alignItems(HorizontalAlign.Start)
+          }
+          ListItem() {
+            Column({ space: 6 }) {
+              this.GroupTitle('settings_group_about')
+              Column({ space: 0 }) {
+                this.SettingRow($r('sys.symbol.info_circle_fill'), 'about_title', 'about')
+              }.width('100%').backgroundColor($r('app.color.container_background')).borderRadius(12).clip(true)
+            }.width('100%').alignItems(HorizontalAlign.Start)
+          }
         }
         .padding({ left: 12, right: 12, top: 12, bottom: 24 })
-        .width('100%')
-        .constraintSize({ maxWidth: 840 })
-        .layoutWeight(1)
-        .scrollBar(BarState.Off)
-      }
-      .width('100%')
-      .height('100%')
-      .alignItems(HorizontalAlign.Center)
+        .width('100%').constraintSize({ maxWidth: 840 }).layoutWeight(1).scrollBar(BarState.Off)
+      }.width('100%').height('100%').alignItems(HorizontalAlign.Center)
     }
-    .title($r('app.string.settings_page_title'), this.destinationTitle)
+    .title(this.pageText('settings_page_title'), this.destinationTitle)
     .hideBackButton(false)
     .width('100%')
     .height('100%')
@@ -505,14 +557,19 @@ export struct SettingsPage {
   }
 
   @Builder
-  SettingRow(item: SettingItem) {
-    Row({ space: 12 }) {
-      SymbolGlyph(item.icon).fontSize(21).fontColor([$r('app.color.brand')])
-      Text(item.title).fontSize(15).layoutWeight(1).fontColor($r('app.color.text_primary'))
-      Text(item.value).fontSize(13).fontColor($r('app.color.text_secondary'))
-        .constraintSize({ maxWidth: '48%' }).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-      SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(15).fontColor([$r('app.color.text_secondary')])
-    }.padding(14).width('100%').onClick(() => this.onItemClick(item))
+  GroupTitle(title: string) {
+    Text(this.pageText(title)).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%').padding({ left: 4 })
   }
 
+  @Builder
+  SettingRow(icon: Resource, title: string, action: SettingAction) {
+    Row({ space: 12 }) {
+      SymbolGlyph(icon).fontSize(21).fontColor([$r('app.color.brand')])
+      Text(this.pageText(title)).fontSize(15).layoutWeight(1).fontColor($r('app.color.text_primary'))
+      Text(this.settingValue(action)).fontSize(13).fontColor($r('app.color.text_secondary'))
+        .constraintSize({ maxWidth: '48%' }).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+      SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(15).fontColor([$r('app.color.text_secondary')])
+    }.padding(14).width('100%').onClick(() => this.onItemClick(action))
+      .accessibilityGroup(true).focusable(true)
+  }
 }

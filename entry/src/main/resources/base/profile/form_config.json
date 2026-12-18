@@ -17,8 +17,7 @@
       "updateDuration": 1,
       "defaultDimension": "1*2",
       "supportDimensions": [
-        "1*2",
-        "2*2"
+        "1*2"
       ],
       "transparencyEnabled": true,
       "enableBlurBackground": true

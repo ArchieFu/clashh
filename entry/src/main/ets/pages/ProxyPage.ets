@@ -25,6 +25,7 @@ export struct ProxyPage {
   @StorageLink('currentWidthBreakpoint') widthBp: number = 1;
   @StorageLink('currentHeightBreakpoint') heightBp: number = 1;
   @Prop @Watch('onActiveChanged') active: boolean = false;
+  @StorageLink('ClashH.appForeground') @Watch('onActiveChanged') appForeground: boolean = true;
 
   private vm: ProxyViewModel = new ProxyViewModel();
   @State loading: boolean = false;
@@ -48,14 +49,14 @@ export struct ProxyPage {
     this.vm.onChange = () => {
       this.syncViewState();
     };
-    if (this.active) {
+    if (this.active && this.appForeground) {
       this.startDelayTicker();
       this.refresh();
     }
   }
 
   onActiveChanged(): void {
-    if (this.active) {
+    if (this.active && this.appForeground) {
       this.startDelayTicker();
       this.refresh();
     } else {
@@ -74,6 +75,7 @@ export struct ProxyPage {
     if (this.delayTicker >= 0) {
       return;
     }
+    this.delayNow = Date.now();
     this.delayTicker = setInterval(() => {
       // 每 30s 刷新一次展示时钟：让超过 5 分钟的结果变成“旧”，不触碰内核。
       this.delayNow = Date.now();

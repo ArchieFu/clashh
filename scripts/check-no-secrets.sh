@@ -151,7 +151,7 @@ if [[ $HISTORY -eq 1 ]]; then
     if [[ -n "$hist_paths" ]]; then
       while IFS= read -r f; do
         if [[ "$f" == "build-profile.json5" ]]; then
-          info "HISTORY-KNOWN" "$f（初始提交中的签名配置，处置见 docs/security/signing-credential-rotation.md）"
+          info "HISTORY-KNOWN" "$f（初始提交中的签名配置，风险说明见 NOTICE.md）"
         elif [[ "$f" =~ $FORBIDDEN_PATH_RE ]]; then
           report "HISTORY-SECRET-PATH" "$f"
           hist_path_bad=$((hist_path_bad + 1))

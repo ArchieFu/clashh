@@ -410,8 +410,7 @@ interface TrafficBreakdown {
 
 相关常量：`TRAFFIC_UNKNOWN_EGRESS`、`TRAFFIC_UNKNOWN_RULE`、`TRAFFIC_OVERFLOW_GROUP`、
 `TRAFFIC_MAX_CLOSED_GROUPS`、`TRAFFIC_MAX_FROZEN_IDS`、`SESSION_ANCHOR_VERSION`。
-账本语义、归因边界与跨月规则见
-[app-traffic-attribution.md](../architecture/app-traffic-attribution.md)。
+月账本按设备本地月份、配置 ID 统计，由 VPN 扩展维护；跨月无法明确归属的增量记为缺口，不强行计入某个月。当前界面不展示按 App、规则或出口的明细。本机统计与订阅配额、服务商计费不同。
 
 ## 8. 未建模的数据
 

@@ -25,19 +25,8 @@
 //   · 卡片里拿不到任何「背景采样」能力（没有 backdrop 可模糊），也没有折射类公开 API，
 //     「翻页材质跟着变」更不可能 —— 这是平台天花板，不是写法问题。
 //
-// 内容：
-//   1*2：大字订阅名 + 小字当前节点 + 右侧火箭。
-//   2*2：顶行订阅名 + 同行右侧火箭；下面固定 3 行节点（名 + 延迟）；底部「+N」与测速按钮。
-//        不再有 ClashH 品牌行 / 更新时间行 / 刷新按钮。
-//
-// 交互：
-//   内容根容器（覆盖整卡）= router 进应用；火箭 = call 切 VPN；测速按钮 = call 测延迟。
-//   节点行 **不切换节点**，点击就是进应用（卡片内切节点会和 router 抢点击，且不支持滑动）。
-//
-// 点击分区的关键：所有可点组件必须是 **Stack 的兄弟节点**，且小按钮只占自身尺寸。
-// 上一版把「全卡进应用热区」放在内容层下面、又用覆盖全卡的 Column 包住火箭，
-// ArkUI 命中测试不会把点击交给下层兄弟，导致点卡片毫无反应。现在外层放测速按钮、
-// 中层放火箭、底层放整卡内容，三者互为兄弟，不存在父子冒泡。
+// 只提供 2×1 宽条：大字当前配置，小字当前真实节点，右侧火箭连接/断开。
+// 内容与火箭为 Stack 兄弟，内容 router 进应用，火箭 call 切 VPN。
 //
 // 卡片运行在 FRS 渲染进程，不能 import 应用模块；数据全部来自 FormBindingData，
 // 动作全部走 postCardAction。
@@ -48,7 +37,6 @@ let cardStorage: LocalStorage = new LocalStorage();
 @Component
 struct ClashCard {
   @LocalStorageProp('formId') formId: string = '';
-  @LocalStorageProp('dimension') dimension: string = '1*2';
   @LocalStorageProp('connected') connected: boolean = false;
   /** 状态证据未知（系统查询失败）：显示「状态核对中」，不冒充已连接/已断开。 */
   @LocalStorageProp('checking') checking: boolean = true;
@@ -57,22 +45,10 @@ struct ClashCard {
   /** 正在自动恢复：短暂显示「恢复中…」。 */
   @LocalStorageProp('reconnecting') reconnecting: boolean = false;
   @LocalStorageProp('busy') busy: boolean = false;
-  @LocalStorageProp('delayBusy') delayBusy: boolean = false;
   /** 是否存在当前配置；没有配置时卡片给出「未选择配置」与进入应用的提示。 */
   @LocalStorageProp('hasProfile') hasProfile: boolean = true;
   @LocalStorageProp('profileName') profileName: string = '--';
   @LocalStorageProp('nodeName') nodeName: string = '--';
-  @LocalStorageProp('nodeCount') nodeCount: number = 0;
-  @LocalStorageProp('nodeCountText') nodeCountText: string = '';
-  @LocalStorageProp('nodeName1') nodeName1: string = '';
-  @LocalStorageProp('nodeDelay1') nodeDelay1: number = -1;
-  @LocalStorageProp('nodeCurrent1') nodeCurrent1: boolean = false;
-  @LocalStorageProp('nodeName2') nodeName2: string = '';
-  @LocalStorageProp('nodeDelay2') nodeDelay2: number = -1;
-  @LocalStorageProp('nodeCurrent2') nodeCurrent2: boolean = false;
-  @LocalStorageProp('nodeName3') nodeName3: string = '';
-  @LocalStorageProp('nodeDelay3') nodeDelay3: number = -1;
-  @LocalStorageProp('nodeCurrent3') nodeCurrent3: boolean = false;
 
   /*
    * 关于系统下发的反色字色（HOST_BG_INVERSE_COLOR_KEY → mTextColor）：真机验证过——
@@ -97,21 +73,6 @@ struct ClashCard {
     });
   }
 
-  /** call 事件：只测屏上 3 个节点，测完由 EntryAbility 回刷卡片。 */
-  private testDelay(): void {
-    if (this.delayBusy || !this.hasProfile || this.nodeCount <= 0) {
-      return;
-    }
-    postCardAction(this, {
-      action: 'call',
-      abilityName: 'EntryAbility',
-      params: {
-        method: 'testCardDelays',
-        formId: this.formId
-      }
-    });
-  }
-
   /** router 事件：拉起 EntryAbility 到前台并回到首页。 */
   private openApp(): void {
     postCardAction(this, {
@@ -119,28 +80,6 @@ struct ClashCard {
       abilityName: 'EntryAbility',
       params: { targetPage: 'home' }
     });
-  }
-
-  private delayText(delay: number): string {
-    if (this.delayBusy) {
-      return '···';
-    }
-    return delay > 0 ? `${delay} ms` : '--';
-  }
-
-  private delayColor(delay: number): Resource {
-    if (delay <= 0) {
-      // 「--」占位也是 11fp 小字：用 text_secondary，避免玻璃底上的低对比。
-      return $r('app.color.text_secondary');
-    }
-    // 卡片专用色：全局 success/warning/error 在深色壁纸上太暗，深浅各配一套。
-    if (delay < 120) {
-      return $r('app.color.card_delay_good');
-    }
-    if (delay < 300) {
-      return $r('app.color.card_delay_mid');
-    }
-    return $r('app.color.card_delay_bad');
   }
 
   /** 只有拿到「已连接」证据且不在核对中时，才画成连接态。 */
@@ -196,11 +135,7 @@ struct ClashCard {
 
   build() {
     Stack() {
-      if (this.dimension === '2*2') {
-        this.LargeCardLayout()
-      } else {
-        this.WideCardLayout()
-      }
+      this.WideCardLayout()
       this.StateHeartbeat()
     }
     .width('100%')
@@ -257,28 +192,6 @@ struct ClashCard {
     .glassSurface()
   }
 
-  /**
-   * 2*2：外层 BottomEnd 放测速按钮，中层 TopEnd 放火箭，底层整卡内容进应用。
-   * 三层容器都是 100%×100%，只有小尺寸子组件受 alignContent 影响。
-   */
-  @Builder
-  LargeCardLayout() {
-    Stack({ alignContent: Alignment.BottomEnd }) {
-      this.GlassSheen()
-      Stack({ alignContent: Alignment.TopEnd }) {
-        this.LargeContent()
-        this.RocketMark(34, 14, 14)
-      }
-      .width('100%')
-      .height('100%')
-
-      this.TestDelayButton()
-    }
-    .width('100%')
-    .height('100%')
-    .glassSurface()
-  }
-
   /** 唯一的状态载体，也是唯一能切换 VPN 的热区；只占自身尺寸，不铺满卡片。 */
   @Builder
   RocketMark(size: number, rightMargin: number, topMargin: number) {
@@ -300,35 +213,6 @@ struct ClashCard {
       } else {
         this.openApp();
       }
-    })
-  }
-
-  /** 2*2 右下角测速按钮。与整卡内容互为兄弟，点它不会连带触发 router 进应用。 */
-  @Builder
-  TestDelayButton() {
-    Row() {
-      if (this.delayBusy) {
-        Text($r('app.string.card_testing'))
-          .fontSize(11)
-          .fontColor($r('app.color.text_secondary'))
-      } else {
-        Text($r('app.string.card_test_delay'))
-          .fontSize(11)
-          .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.brand'))
-      }
-    }
-    .height(26)
-    .padding({ left: 12, right: 12 })
-    .borderRadius(13)
-    .backgroundColor($r('app.color.button_container_background'))
-    .border({ width: 1, color: $r('app.color.card_glass_border') })
-    .margin({ right: 14, bottom: 12 })
-    .opacity(this.hasProfile && this.nodeCount > 0 ? 1 : 0.45)
-    .justifyContent(FlexAlign.Center)
-    .alignItems(VerticalAlign.Center)
-    .onClick(() => {
-      this.testDelay();
     })
   }
 
@@ -422,133 +306,4 @@ struct ClashCard {
     })
   }
 
-  /** 2*2 内容：顶行订阅名，下面固定 3 行节点；整块可点进应用。 */
-  @Builder
-  LargeContent() {
-    Column({ space: 6 }) {
-      Text(this.hasProfile ? this.profileName : $r('app.string.card_no_profile'))
-        .fontSize(17)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.text_primary'))
-        .width('100%')
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .padding({ right: 48, top: 2, bottom: 2 })
-
-      // 固定 3 行、等高：节点不足时用「—」占位，列表高度不塌，也不会显得空。
-      Column({ space: 6 }) {
-        this.NodeRow(this.nodeName1, this.nodeDelay1, this.nodeCurrent1)
-        this.NodeRow(this.nodeName2, this.nodeDelay2, this.nodeCurrent2)
-        this.NodeRow(this.nodeName3, this.nodeDelay3, this.nodeCurrent3)
-      }
-      .width('100%')
-      .layoutWeight(1)
-
-      Row({ space: 6 }) {
-        if (this.nodeCountText.length > 0) {
-          Text(this.nodeCountText)
-            .fontSize(10)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.brand'))
-        }
-        if (this.reconnecting) {
-          Text($r('app.string.card_reconnecting'))
-            .fontSize(10)
-            .fontColor($r('app.color.text_secondary'))
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .layoutWeight(1)
-        } else if (this.busy) {
-          Text($r('app.string.card_busy'))
-            .fontSize(10)
-            .fontColor($r('app.color.text_secondary'))
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .layoutWeight(1)
-        } else if (this.checking) {
-          Text($r('app.string.home_checking'))
-            .fontSize(10)
-            .fontColor($r('app.color.text_secondary'))
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .layoutWeight(1)
-        } else if (!this.hasProfile) {
-          Text($r('app.string.card_no_profile_hint'))
-            .fontSize(10)
-            .fontColor($r('app.color.text_secondary'))
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .layoutWeight(1)
-        } else if (this.dropped) {
-          Text($r('app.string.card_dropped_hint'))
-            .fontSize(9)
-            .fontColor($r('app.color.text_secondary'))
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .layoutWeight(1)
-        } else if (this.nodeCount === 0) {
-          Text($r('app.string.card_no_nodes'))
-            .fontSize(10)
-            .fontColor($r('app.color.text_secondary'))
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .layoutWeight(1)
-        } else {
-          Text($r('app.string.card_enter_hint'))
-            .fontSize(10)
-            .fontColor($r('app.color.text_secondary'))
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .layoutWeight(1)
-        }
-      }
-      .width('100%')
-      .height(20)
-      .padding({ right: 62 })
-      .alignItems(VerticalAlign.Center)
-    }
-    .width('100%')
-    .height('100%')
-    .padding(14)
-    .alignItems(HorizontalAlign.Start)
-    .onClick(() => {
-      this.openApp()
-    })
-  }
-
-  /** 单行节点：左侧状态点 + 节点名 + 右侧延迟；当前节点整行高亮。 */
-  @Builder
-  NodeRow(name: string, delay: number, current: boolean) {
-    Row({ space: 8 }) {
-      Circle({ width: 5, height: 5 })
-        .fill(current ? $r('app.color.brand') : $r('app.color.text_tertiary'))
-      if (name.length > 0) {
-        Text(name)
-          .fontSize(12)
-          .fontWeight(current ? FontWeight.Medium : FontWeight.Normal)
-          .fontColor(current ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
-          .layoutWeight(1)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(this.delayText(delay))
-          .fontSize(11)
-          .fontColor(this.delayColor(delay))
-      } else {
-        Text('—')
-          .fontSize(12)
-          .fontColor($r('app.color.text_secondary'))
-          .layoutWeight(1)
-        Text('—')
-          .fontSize(11)
-          .fontColor($r('app.color.text_secondary'))
-      }
-    }
-    .width('100%')
-    .layoutWeight(1)
-    .padding({ left: 10, right: 10 })
-    .borderRadius(10)
-    .backgroundColor(current ?
-      $r('app.color.selected_background') : $r('app.color.button_container_background'))
-    .alignItems(VerticalAlign.Center)
-  }
 }

@@ -46,6 +46,12 @@ export abstract class ClashVpnService {
   context: common.Context;
   /** VPN 连接实例 */
   vpnConnection: vpnExtension.VpnConnection | undefined;
+  /** 创建与销毁代际：过期 create 只能销毁自己的连接，不能复活或清掉新隧道。 */
+  private vpnEpoch: number = 0;
+  /** 平台 create/destroy 未真实收尾前不创建下一份；不依赖对象引用推测系统隔离。 */
+  private pendingVpnCreate: Promise<number> | null = null;
+  private retiringVpn: Promise<void> | null = null;
+  private vpnRetirementFailed: boolean = false;
   /** 每条客户端连接的 framing 状态（clientId -> 状态）。 */
   private clientStates: Map<number, ClientFramingState> = new Map();
 
@@ -197,22 +203,43 @@ export abstract class ClashVpnService {
    * @returns TUN 文件描述符，失败返回 -1
    */
   async getTunFd(): Promise<number> {
-    let tunFd = -1;
-    try {
-      this.vpnConnection = vpnExtension.createVpnConnection(this.context as common.VpnExtensionContext);
-      const config: vpnExtension.VpnConfig = this.buildVpnConfig();
-      tunFd = await this.vpnConnection.create(config);
-      console.info('[ClashVpnService] 获取 TUN fd:', tunFd);
-      return tunFd;
-    } catch (e) {
-      console.error('[ClashVpnService] 创建 VPN 失败:', (e as Error).message);
-      try {
-        await this.vpnConnection?.destroy();
-      } catch (destroyError) {
-        console.warn('[ClashVpnService] 清理失败的 VPN 连接异常: ' + (destroyError as Error).message);
+    if (this.vpnRetirementFailed || this.pendingVpnCreate !== null || this.retiringVpn !== null) {
+      throw new Error(I18n.t('vpn_busy'));
+    }
+    const epoch = ++this.vpnEpoch;
+    const created = vpnExtension.createVpnConnection(this.context as common.VpnExtensionContext);
+    this.vpnConnection = created;
+    const config: vpnExtension.VpnConfig = this.buildVpnConfig();
+    let timer: number = -1;
+    // deadline 不会取消系统调用。晚到的成功必须在返回 fd 前检测代际并销毁自身。
+    const operation = Promise.resolve().then((): Promise<number> => created.create(config)).then(async (fd: number): Promise<number> => {
+      if (epoch !== this.vpnEpoch || this.vpnConnection !== created) {
+        try { await created.destroy(); } catch (_) { this.vpnRetirementFailed = true; }
+        return -1;
       }
-      this.vpnConnection = undefined;
-      return -1;
+      return fd;
+    }).finally((): void => {
+      if (this.pendingVpnCreate === operation) this.pendingVpnCreate = null;
+    });
+    this.pendingVpnCreate = operation;
+    try {
+      return await Promise.race([
+        operation,
+        new Promise<number>((_resolve, reject) => {
+          timer = setTimeout(() => reject(new Error(I18n.t('vpn_tun_create_timeout'))), 5000);
+        })
+      ]);
+    } catch (error) {
+      if (epoch === this.vpnEpoch && this.vpnConnection === created) {
+        ++this.vpnEpoch;
+        this.vpnConnection = undefined;
+      }
+      // 超时并不取消系统 create；保留 pending 门，晚到成功销毁完成前禁止下次创建。
+      // 真正 create 已失败时也等待本对象的清理；不留下未观测的 destroy 与新隧道交叉。
+      if (this.pendingVpnCreate !== operation) await this.retireVpn(created);
+      throw error as Error;
+    } finally {
+      if (timer >= 0) clearTimeout(timer);
     }
   }
 
@@ -233,24 +260,55 @@ export abstract class ClashVpnService {
    * protectProcessNet 从 API 22 起提供，本项目 minSdk 为 API 23。
    */
   async protectProcess(): Promise<void> {
-    if (!this.vpnConnection) {
-      throw new Error(I18n.t('vpn_connection_not_initialized_process'));
-    }
+    const current = this.vpnConnection;
+    const epoch = this.vpnEpoch;
+    if (!current) throw new Error(I18n.t('vpn_connection_not_initialized_process'));
+    let timer: number = -1;
     try {
-      await this.vpnConnection.protectProcessNet();
-    } catch (error) {
-      throw new Error(I18n.t('vpn_process_protect_error', (error as Error).message));
+      await Promise.race([
+        current.protectProcessNet(),
+        new Promise<void>((_resolve, reject) => {
+          timer = setTimeout(() => {
+            // protectProcessNet 是进程级操作，超时仍可能晚到；本扩展不能再开启下一代。
+            this.vpnRetirementFailed = true;
+            reject(new Error(I18n.t('vpn_process_protect_timeout')));
+          }, 3000);
+        })
+      ]);
+      if (epoch !== this.vpnEpoch || this.vpnConnection !== current) {
+        throw new Error(I18n.t('vpn_connection_not_initialized_process'));
+      }
+    } finally {
+      if (timer >= 0) clearTimeout(timer);
     }
   }
 
-  /** 停止 VPN */
-  async stopVpn(): Promise<void> {
+  /** 退休门一直保留到平台 destroy 返回；同一扩展不得在旧销毁期间新建隧道。 */
+  private async retireVpn(closing: vpnExtension.VpnConnection): Promise<void> {
+    const pending = Promise.resolve().then((): Promise<void> => closing.destroy());
+    this.retiringVpn = pending;
     try {
-      await this.vpnConnection?.destroy();
+      await pending;
+    } catch (error) {
+      // 平台销毁失败后不能假设安全；本扩展只允许销毁，不再建立新隧道。
+      this.vpnRetirementFailed = true;
+      throw error as Error;
+    } finally {
+      if (this.retiringVpn === pending) this.retiringVpn = null;
+    }
+  }
+
+  /** 停止先失效代际并摘下旧对象；旧 destroy 真正结束前拒绝任何下一代创建。 */
+  async stopVpn(): Promise<void> {
+    ++this.vpnEpoch;
+    const closing = this.vpnConnection;
+    this.vpnConnection = undefined;
+    try {
+      if (closing) await this.retireVpn(closing);
+      else if (this.retiringVpn !== null) await this.retiringVpn;
     } catch (error) {
       console.warn('[ClashVpnService] 销毁 VPN 连接失败: ' + (error as Error).message);
     }
-    this.vpnConnection = undefined;
   }
 
   /**

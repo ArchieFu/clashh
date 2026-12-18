@@ -53,8 +53,14 @@ const tabs = [
       {
         src: '/previews/config.png',
         label: '配置列表',
-        alt: 'ClashH 配置列表界面：导入输入框、示例配置与示例订阅两条记录，以及更新、启用、删除操作',
-        caption: '配置列表：链接、文件与扫码导入，多份配置随时切换',
+        alt: 'ClashH 配置列表界面：导入输入框、示例配置与示例订阅，点击卡片切换、当前项蓝色边框',
+        caption: '配置列表：点击卡片切换，当前配置蓝色选中态',
+      },
+      {
+        src: '/previews/config-swipe.png',
+        label: '左滑操作',
+        alt: '配置左滑后的编辑、更新、删除三个操作',
+        caption: '左滑配置卡片：编辑、更新、删除',
       },
       {
         src: '/previews/config-detail.png',
@@ -72,7 +78,7 @@ const tabs = [
       {
         icon: 'layers',
         title: '多份配置，一键切换',
-        text: '每份配置各管各的，当前使用的那份标着「当前」；远程订阅可以重新下载更新。',
+        text: '点击卡片切换，当前配置蓝色边框；左滑编辑、更新或删除，右滑置顶。HTTPS 订阅可开启前台自动检查，更新失败时提供恢复保护。',
       },
       {
         icon: 'config',
@@ -110,7 +116,7 @@ const tabs = [
       {
         icon: 'sliders',
         title: '设置集中管理',
-        text: '语言、外观、DNS、混合端口和国内直连规则都在这里；DNS 留空保存即可恢复默认。',
+        text: '语言、外观、DNS、混合端口和国内直连规则集中管理。支持本地密码加密备份、预览后离线合并或替换。',
       },
     ],
   },
@@ -174,7 +180,7 @@ function onDialogClick(event) {
         </div>
         <p class="features__note">
           <AppIcon name="info" :size="15" />
-          开发调试构建截图，已脱敏，仅展示布局
+          脱敏界面示意，首页与启动标识已更新；新增操作以当前应用为准
         </p>
       </div>
 

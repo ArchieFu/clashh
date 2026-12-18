@@ -127,26 +127,44 @@ export struct LogsPage {
   // 脱敏显示默认开启：日志正文里的订阅地址/IP 只显示类型占位。原始数据不受影响，关闭即看原文。
   @State maskOn: boolean = true;
 
+  @StorageLink('ClashH.appForeground') @Watch('syncVisibility') appForeground: boolean = true;
+  private pageShown: boolean = false;
+  private observing: boolean = false;
+  private observerQueue: Promise<void> = Promise.resolve();
+
   private client: ClashClient = ClashClient.getInstance();
   private messageHandler: (result: RpcResult) => void = (result: RpcResult) => this.onCoreMessage(result);
   levels: string[] = ['debug', 'info', 'warning', 'error'];
 
-  aboutToAppear(): void {
-    this.client.onMessage(this.messageHandler);
-    if (this.client.getState() === ClashClientState.Connected) {
-      this.client.request(RpcMethod.SetLogObserver).catch((error: Error) => {
-        console.error('[LogsPage] 开启日志监听失败: ' + error.message);
-      });
+  aboutToAppear(): void {}
+
+  private setPageShown(shown: boolean): void {
+    this.pageShown = shown;
+    this.syncVisibility();
+  }
+
+  syncVisibility(): void {
+    // 本地消息处理先停；异步内核订阅请求串行，避免旧 Stop 在新 Set 之后落地。
+    const wanted = this.pageShown && this.appForeground;
+    if (wanted && !this.observing) {
+      this.client.onMessage(this.messageHandler);
+      this.observing = true;
+    } else if (!wanted && this.observing) {
+      this.client.offMessage(this.messageHandler);
+      this.observing = false;
     }
+    this.observerQueue = this.observerQueue.then(async (): Promise<void> => {
+      if (this.client.getState() !== ClashClientState.Connected) return;
+      const current = this.pageShown && this.appForeground;
+      await this.client.request(current ? RpcMethod.SetLogObserver : RpcMethod.StopLogObserver);
+    }).catch((): void => {
+      // 订阅失败不输出可能包含端点或凭据的原始错误。
+      console.warn('[LogsPage] 日志订阅状态更新失败');
+    });
   }
 
   aboutToDisappear(): void {
-    this.client.offMessage(this.messageHandler);
-    if (this.client.getState() === ClashClientState.Connected) {
-      this.client.request(RpcMethod.StopLogObserver).catch((error: Error) => {
-        console.error('[LogsPage] 停止日志监听失败: ' + error.message);
-      });
-    }
+    this.setPageShown(false);
   }
 
   colorForLevel(level: string): ResourceColor {
@@ -167,7 +185,7 @@ export struct LogsPage {
   }
 
   private onCoreMessage(result: RpcResult): void {
-    if (result.method !== RpcMethod.SetLogObserver || !result.result) {
+    if (!this.observing || result.method !== RpcMethod.SetLogObserver || !result.result) {
       return;
     }
     try {
@@ -236,6 +254,8 @@ export struct LogsPage {
           .padding({ left: 12, right: 12, top: 6, bottom: 6 })
           .backgroundColor(this.maskOn ? $r('app.color.brand') : $r('app.color.container_background'))
           .borderRadius(14)
+          .accessibilityText($r('app.string.logs_mask_toggle'))
+          .accessibilityDescription(this.maskOn ? $r('app.string.logs_on') : $r('app.string.logs_off'))
           .onClick(() => { this.maskOn = !this.maskOn; })
           ForEach(this.levels, (lv: string) => {
             Text(lv.toUpperCase())
@@ -244,6 +264,7 @@ export struct LogsPage {
               .padding({ left: 12, right: 12, top: 6, bottom: 6 })
               .backgroundColor(this.level === lv ? $r('app.color.brand') : $r('app.color.container_background'))
               .borderRadius(14)
+              .accessibilityText(lv.toUpperCase())
               .onClick(() => { this.level = lv; })
           })
         }.padding({ left: 12, right: 12, bottom: 8 }).width('100%')
@@ -279,6 +300,8 @@ export struct LogsPage {
       .width('100%').height('100%')
       .constraintSize({ maxWidth: 960 })
     }
+    .onShown(() => this.setPageShown(true))
+    .onHidden(() => this.setPageShown(false))
     .title($r('app.string.logs_title'), this.destinationTitle)
     .hideBackButton(false)
     .width('100%').height('100%').backgroundColor($r('app.color.background'))

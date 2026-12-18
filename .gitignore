@@ -75,3 +75,6 @@ mihomo-plugin/
 CHANGELOG.md
 docs/device-priority.md
 docs/devco-guide.md
+
+# 仅本地开发过程、验收和调研档案（不公开）
+/.local-docs/

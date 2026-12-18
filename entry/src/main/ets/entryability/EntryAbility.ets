@@ -15,17 +15,18 @@ import { connection, vpnExtension } from '@kit.NetworkKit';
 import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import { window } from '@kit.ArkUI';
 import { rpc } from '@kit.IPCKit';
+import { i18n } from '@kit.LocalizationKit';
 import { breakpointSystem } from '../common/breakpoint/BreakPointSystem';
 import { VpnSessionStore } from '../service/VpnSessionStore';
 import { VpnControlService } from '../service/VpnControlService';
-import { pushBusyToForms, refreshAllCards, testCardDelays } from '../service/CardStateStore';
+import { pushBusyToForms, refreshAllCards } from '../service/CardStateStore';
 import { backgroundKeeper } from '../service/BackgroundKeeper';
 import { recoverVpnIfNeeded } from '../service/VpnRecovery';
+import { subscriptionAutoCheck } from '../service/SubscriptionAutoCheck';
 import { AppState, I18n } from 'proxy_core';
 
 const TAG = 'EntryAbility';
 const CARD_TOGGLE_METHOD = 'toggleVpnFromCard';
-const CARD_DELAY_METHOD = 'testCardDelays';
 /** 首页在系统启动页下方先加载，留出约 1 秒完整 Logo 的截图时间。 */
 const START_WINDOW_HOLD_MS = 1000;
 
@@ -55,6 +56,7 @@ export default class EntryAbility extends UIAbility {
     // 初始化全局应用状态
     AppState.init(this.context.filesDir);
     I18n.init(this.context.resourceManager);
+    AppStorage.setOrCreate<number>('ClashH.localeEpoch', 0);
     AppStorage.setOrCreate<number>('ClashH.foregroundEpoch', Date.now());
     AppStorage.setOrCreate<boolean>('ClashH.appForeground', true);
     AppStorage.setOrCreate<number>('ClashH.networkLossEpoch', 0);
@@ -82,6 +84,7 @@ export default class EntryAbility extends UIAbility {
 
   onDestroy(): void {
     hilog.info(0x0000, TAG, 'onDestroy');
+    subscriptionAutoCheck.pause();
     this.clearStartWindowTimer();
     this.vpnNetConnection?.unregister((error: BusinessError) => {
       if (error) {
@@ -101,7 +104,6 @@ export default class EntryAbility extends UIAbility {
     this.vpnAuthCallback = undefined;
     try {
       this.callee.off(CARD_TOGGLE_METHOD);
-      this.callee.off(CARD_DELAY_METHOD);
     } catch (error) {
       hilog.warn(0x0000, TAG, '注销卡片命令失败: %{public}s', (error as Error).message);
     }
@@ -165,17 +167,39 @@ export default class EntryAbility extends UIAbility {
 
   onConfigurationUpdate(config: Configuration): void {
     this.updateSystemBarAppearance(config.colorMode);
+    // 系统配置更新后，服务文案重新绑定当前资源；原生页面的资源引用由框架直接更新。
+    I18n.init(this.context.resourceManager);
+    const localeEpoch: number = AppStorage.get<number>('ClashH.localeEpoch') ?? 0;
+    AppStorage.setOrCreate<number>('ClashH.localeEpoch', localeEpoch + 1);
   }
 
   onForeground(): void {
     hilog.info(0x0000, TAG, 'onForeground');
+    // setLanguage 是当前进程的全局覆盖；回到前台时重新读取系统实际语言，
+    // 避免恢复跟随系统后，系统语言变化仍使用本次进程里的旧覆盖。
+    const runtimeFollowLocale = AppStorage.get<string>('ClashH.runtimeFollowLocale') ?? '';
+    if (runtimeFollowLocale !== '') {
+      try {
+        const effective = i18n.System.getSystemLanguage();
+        if (effective !== runtimeFollowLocale) {
+          this.context.getApplicationContext().setLanguage(effective);
+          AppStorage.setOrCreate<string>('ClashH.runtimeFollowLocale', effective);
+        }
+      } catch (error) {
+        hilog.warn(0x0000, TAG, '同步系统语言失败: %{public}s', (error as Error).message);
+      }
+    }
+    subscriptionAutoCheck.resume(this.context);
     AppStorage.setOrCreate<boolean>('ClashH.appForeground', true);
     AppStorage.setOrCreate<number>('ClashH.foregroundEpoch', Date.now());
   }
 
   onBackground(): void {
     hilog.info(0x0000, TAG, 'onBackground');
+    subscriptionAutoCheck.pause();
     AppStorage.setOrCreate<boolean>('ClashH.appForeground', false);
+    // 用户返回桌面时主动对账，覆盖配置改名、删除、节点选择、恢复等其他入口。
+    void refreshAllCards(this.context, false);
     // 官方建议：前台不希望出现长时任务通知时，把申请推迟到 onBackground。
     // 前台进程本来不会被挂起，不需要保活；只有真正退到后台才申请。
     void (async (): Promise<void> => {
@@ -191,18 +215,12 @@ export default class EntryAbility extends UIAbility {
     });
   }
 
-  /** 卡片开关、测速按钮都通过 call 事件落到后台，不拉起界面。 */
+  /** 卡片开关通过 call 事件落到后台，不拉起界面。 */
   private registerCardCommands(): void {
     try {
       this.callee.on(CARD_TOGGLE_METHOD, (data: rpc.MessageSequence): rpc.Parcelable => {
         const formId = this.readCardFormId(data);
         this.onCardToggle(formId);
-        return new CardCallResult();
-      });
-      this.callee.on(CARD_DELAY_METHOD, (data: rpc.MessageSequence): rpc.Parcelable => {
-        // 读一次把 MessageSequence 消费掉，避免残留数据影响后续解析。
-        this.readCardFormId(data);
-        this.onCardDelayTest();
         return new CardCallResult();
       });
       hilog.info(0x0000, TAG, '卡片 call 命令已注册');
@@ -236,23 +254,6 @@ export default class EntryAbility extends UIAbility {
       hilog.error(0x0000, TAG, '卡片切换 VPN 失败: %{public}s', (error as Error).message);
     } finally {
       await refreshAllCards(context, false);
-    }
-  }
-
-  /** 2*2 卡片「测速」：只测屏上 3 个节点，前后各刷一次卡片给按钮反馈。 */
-  private onCardDelayTest(): void {
-    hilog.info(0x0000, TAG, '卡片触发延迟测速');
-    void this.runCardDelayTest(this.context);
-  }
-
-  private async runCardDelayTest(context: common.UIAbilityContext): Promise<void> {
-    try {
-      await refreshAllCards(context, false, true);
-      await testCardDelays(context);
-    } catch (error) {
-      hilog.warn(0x0000, TAG, '卡片测速流程失败: %{public}s', (error as Error).message);
-    } finally {
-      await refreshAllCards(context, false, false);
     }
   }
 

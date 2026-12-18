@@ -41,7 +41,7 @@ export default class ClashFormAbility extends FormExtensionAbility {
 
   /**
    * 定时刷新 / reloadAllForms 兜底会走到这里。
-   * 不猜 wantParams 里的 dimension（可能缺失，猜错会把 2*2 卡片刷成 1*2），
+   * 仅保留宽条卡片规格，不从可能缺失的 wantParams 猜测尺寸；
    * 统一全量刷新，由 getPublishedRunningFormInfos 给出每张卡片的真实规格。
    */
   onUpdateForm(formId: string, wantParams?: Record<string, Object>): void {

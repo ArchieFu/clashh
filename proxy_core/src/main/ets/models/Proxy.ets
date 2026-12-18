@@ -41,8 +41,8 @@ export enum ProxyType {
 
 /** 延迟历史样本 */
 export interface DelayHistory {
-  /** unix 毫秒 */
-  time: number;
+  /** 上游 time.Time 为 RFC3339 字符串；兼容旧内核 Unix 毫秒。 */
+  time: number | string;
   /** 延迟毫秒数，-1 表示超时 */
   delay: number;
 }

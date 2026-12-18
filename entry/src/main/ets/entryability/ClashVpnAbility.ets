@@ -383,12 +383,19 @@ class ClashVpnServiceImpl extends ClashVpnService {
   }
 
   override async stopVpn(): Promise<void> {
+    const t0 = Date.now();
+    const lap = (label: string): void => {
+      console.info(TAG, '[timing] nativeStop.' + label + ' +' + String(Date.now() - t0) + 'ms');
+    };
     stopLog();
+    lap('log');
     pauseSocketProtection(false);
     if (this.running) {
       this.captureMonthlyTraffic();
       stopTun();
+      lap('tun');
       stopListener();
+      lap('listener');
       this.captureMonthlyTraffic();
       if (this.monthlyTimer >= 0) {
         clearInterval(this.monthlyTimer);
@@ -400,8 +407,11 @@ class ClashVpnServiceImpl extends ClashVpnService {
       AppState.setCoreRunning(false);
     }
     await super.stopVpn();
+    lap('system');
     await this.clearProtectionIfVpnGone();
+    lap('protection');
     await this.monthlyTraffic.flush();
+    lap('traffic');
   }
 
   private captureMonthlyTraffic(counters?: TrafficCounters, at: number = Date.now()): void {
@@ -642,7 +652,14 @@ class ClashVpnServiceImpl extends ClashVpnService {
     }) !== true) {
       throw new Error(I18n.t('vpn_protect_enable_failed'));
     }
-    const tunFd = await this.getTunFd();
+    let tunFd: number = -1;
+    try {
+      tunFd = await this.getTunFd();
+    } catch (error) {
+      pauseSocketProtection(false);
+      await this.clearProtectionIfVpnGone();
+      throw error as Error;
+    }
     console.info(TAG, '[timing] start.getTunFd +' + String(Date.now() - t0) + 'ms');
     if (tunFd < 0) {
       pauseSocketProtection(false);
@@ -654,7 +671,8 @@ class ClashVpnServiceImpl extends ClashVpnService {
       // Fail closed before any listener/TUN start if that guarantee is absent.
       try {
         await this.protectProcess();
-      } catch (_) {
+      } catch (error) {
+        if ((error as Error).message === I18n.t('vpn_process_protect_timeout')) throw error as Error;
         throw new Error(I18n.t('vpn_process_protect_failed'));
       }
       // Capture the starting core counters before either listener or TUN can handle a packet.

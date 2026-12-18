@@ -32,3 +32,15 @@ test('automatic start rechecks durable intent under the mutation gate before wri
   const start = service.slice(service.indexOf('  static async start('), service.indexOf('  /**\n   * 释放保活'));
   assert.match(start, /beginConnect\(\)[\s\S]*if \(automatic\)[\s\S]*session\.read\(\)[\s\S]*!intent\.desired[\s\S]*return;[\s\S]*session\.write/);
 });
+
+test('missing profile routes only a disconnected user to configuration', async () => {
+  let routed = 0;
+  let started = 0;
+  await method({isConnecting: () => false}).call({
+    state: {connected:false,connecting:false}, reconnecting:false,
+    needsConfig: () => true, onGoConfig: () => { routed++; },
+    startVpn: async () => { started++; }
+  });
+  assert.equal(routed,1);
+  assert.equal(started,0);
+});

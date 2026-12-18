@@ -8,7 +8,6 @@ const columns = [
     links: [
       { label: '源码仓库', href: REPO_URL },
       { label: '更新说明', href: DOCS.release },
-      { label: '验证状态与边界', href: DOCS.verification },
       { label: '内核版本与补丁', href: DOCS.kernel },
     ],
   },
@@ -38,7 +37,7 @@ const columns = [
         <div class="site-footer__brand">
           <a class="footer-logo" href="#top" aria-label="回到页面顶部">
             <span class="footer-logo__mark">
-              <img src="/brand/box-cat.png" alt="" width="40" height="40" />
+              <img src="/brand/clashh-logo.png" alt="" width="40" height="40" />
             </span>
             <span class="footer-logo__name latin">ClashH</span>
           </a>

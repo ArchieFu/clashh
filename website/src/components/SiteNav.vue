@@ -72,7 +72,7 @@ onBeforeUnmount(() => {
     <div class="container site-nav__inner">
       <a href="#top" class="brand" aria-label="ClashH 首页" @click="closeMenu">
         <span class="brand__mark">
-          <img src="/brand/box-cat.png" alt="" width="38" height="38" />
+          <img src="/brand/clashh-logo.png" alt="" width="38" height="38" />
         </span>
         <span class="brand__name latin">ClashH</span>
       </a>

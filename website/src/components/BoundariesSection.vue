@@ -19,9 +19,9 @@ const boundaries = [
     text: '兼容 API 23 及以上，targetSdk 为 26.0.0。VPN / TUN 需要真机调试签名和系统授权，模拟器无法验证 VPN 行为。',
   },
   {
-    label: '验证范围',
-    title: '有验收，但不是全能承诺',
-    text: '维护者已确认真机基线通过验收，但不代表所有机型、节点协议或网络。IPv6 不在当前范围；桌面卡片、API 26 材质 / 沉浸光感与后台长时任务属于条件能力，实际表现以你的设备和系统为准。',
+    label: '功能支持',
+    title: '按系统与设备能力适配',
+    text: '不同机型、节点协议和网络的表现可能不同。IPv6 不在当前支持范围；桌面卡片、API 26 材质 / 沉浸光感与后台长时任务属于条件能力，实际表现以你的设备和系统为准。',
   },
   {
     label: '开源许可',
@@ -59,7 +59,7 @@ const boundaries = [
               </a>
             </div>
             <div class="source-card__cat" aria-hidden="true">
-              <img src="/brand/box-cat.png" alt="" width="168" height="168" />
+              <img src="/brand/clashh-logo.png" alt="" width="168" height="168" />
             </div>
           </aside>
         </div>
@@ -85,8 +85,8 @@ const boundaries = [
 
       <div class="boundaries__foot" v-reveal>
         <p>这些不是客套的免责声明，而是开始之前真正需要知道的事。</p>
-        <a class="text-link" :href="DOCS.verification" target="_blank" rel="noopener noreferrer">
-          查看验收范围与已知边界
+        <a class="text-link" :href="DOCS.guide" target="_blank" rel="noopener noreferrer">
+          查看使用指南
           <AppIcon name="arrow-up-right" :size="15" />
         </a>
       </div>

@@ -17,6 +17,8 @@ import { warmUpCore } from '../service/CoreSession';
 import { ProfileRepository } from '../service/ProfileRepository';
 import { SessionTrafficState, TrafficSessionService } from '../service/TrafficSessionService';
 import { I18n } from 'proxy_core';
+import { isOwnVpnActive } from '../service/VpnNetworkStatus';
+import { sanitizeLogPayload } from '../service/DiagSanitize';
 
 // 首页内容宽度：窄屏满宽，宽屏居中限宽
 const PageWidth = BreakpointFunction2D<string>({
@@ -34,6 +36,7 @@ export struct HomePage {
   @StorageLink('currentHeightBreakpoint') heightBp: number = 1;
   @StorageLink('ClashH.foregroundEpoch') @Watch('onForegroundEpoch') foregroundEpoch: number = 0;
   @StorageLink('ClashH.appForeground') @Watch('onAppForegroundChanged') appForeground: boolean = true;
+  @StorageLink('ClashH.profileChangeEpoch') @Watch('onProfileChanged') profileChangeEpoch: number = 0;
   @StorageLink('ClashH.networkLossEpoch') @Watch('onNetworkLoss') networkLossEpoch: number = 0;
   @Prop @Watch('onActiveChanged') active: boolean = true;
   @State private scrollInsets: ScrollInsets = { top: 0, bottom: 0 };
@@ -64,8 +67,9 @@ export struct HomePage {
   };
 
   aboutToAppear(): void {
-    this.trafficService.subscribe(this.receiveTraffic);
     this.vm.onStateChange = (s: HomeState) => {
+      // 错误属于发起连接时的配置；删除/切换后不能继续显示旧配置的失败。
+      if (s.currentProfile !== this.state.currentProfile || s.currentProfile.length === 0) this.connectError = '';
       this.state = {
         connected: s.connected, connecting: this.state.connecting,
         // 未知/核对中必须一路透传：不能把 checking 丢掉后显示成「已连接」或「未连接」。
@@ -75,8 +79,7 @@ export struct HomePage {
       };
     };
     if (this.active && this.appForeground) {
-      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      this.vm.start(context);
+      this.startVisibleUpdates();
     }
     if (this.appForeground) {
       this.recoverIfNeeded();
@@ -108,12 +111,11 @@ export struct HomePage {
 
   onActiveChanged(): void {
     if (this.active && this.appForeground) {
-      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      this.vm.start(context);
+      this.startVisibleUpdates();
       this.recoverIfNeeded();
       this.refreshWarmUp();
     } else {
-      this.vm.stop();
+      this.stopVisibleUpdates();
     }
   }
 
@@ -131,8 +133,23 @@ export struct HomePage {
   }
 
   aboutToDisappear(): void {
+    this.stopVisibleUpdates();
+  }
+
+  private startVisibleUpdates(): void {
+    this.traffic = this.trafficService.currentState();
+    this.trafficService.subscribe(this.receiveTraffic);
+    this.vm.start(this.getUIContext().getHostContext() as common.UIAbilityContext);
+  }
+
+  private stopVisibleUpdates(): void {
     this.trafficService.unsubscribe(this.receiveTraffic);
     this.vm.stop();
+  }
+
+  onProfileChanged(): void {
+    this.connectError = '';
+    if (this.active && this.appForeground) void this.vm.refreshNow();
   }
 
   onForegroundEpoch(): void {
@@ -144,12 +161,11 @@ export struct HomePage {
   onAppForegroundChanged(): void {
     if (this.appForeground) {
       if (this.active) {
-        const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-        this.vm.start(context);
+        this.startVisibleUpdates();
       }
       this.recoverIfNeeded();
     } else {
-      this.vm.stop();
+      this.stopVisibleUpdates();
     }
   }
 
@@ -191,11 +207,16 @@ export struct HomePage {
     if (this.reconnecting || this.state.connecting || VpnControlService.isConnecting()) {
       return;
     }
+    // 已连接优先走断开，不让任何新手引导吞掉用户的停止操作。
     if (this.state.connected) {
       await this.stopVpn();
-    } else {
-      await this.startVpn();
+      return;
     }
+    if (this.needsConfig()) {
+      this.onGoConfig();
+      return;
+    }
+    await this.startVpn();
   }
 
   // 连接/断开的完整流程收敛到 VpnControlService，桌面卡片 call 事件复用同一套语义。
@@ -205,17 +226,20 @@ export struct HomePage {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
     try {
       await VpnControlService.start(context, automatic);
+      this.connectError = '';
       await this.vm.refreshNow();
     } catch (e) {
       if (!automatic) {
-        const detail: string = ((e as Error).message || I18n.t('common_try_again')).split('\n')[0].trim().substring(0, 100);
+        const safe = sanitizeLogPayload((e as Error).message || I18n.t('common_try_again'));
+        const detail: string = safe.split('\n')[0].trim().substring(0, 100);
         this.connectError = I18n.t('home_connect_failed', detail);
         this.toast(this.connectError);
       } else {
         console.error('[HomePage] 自动恢复失败: ' + (e as Error).message);
       }
-      // 失败后立刻对齐一次：checking 必须结束，不能停在「连接中/核对中」。
-      await this.vm.refreshNow();
+      // 只在系统明确确认网卡消失时发布断开；同时作废开始于清理前的旧轮询，防止闪回已连接。
+      if ((await isOwnVpnActive()) === false) this.vm.confirmStopped();
+      else await this.vm.refreshNow();
     } finally {
       this.updateConnecting(false);
       void refreshAllCards(context, false);
@@ -223,6 +247,7 @@ export struct HomePage {
   }
 
   private async stopVpn(): Promise<void> {
+    this.connectError = '';
     this.updateConnecting(true);
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
     try {
@@ -254,6 +279,10 @@ export struct HomePage {
       currentProfile: this.state.currentProfile,
       version: this.state.version
     };
+  }
+
+  private needsConfig(): boolean {
+    return !this.state.checking && !this.state.connected && this.state.currentProfile.length === 0;
   }
 
   /** 状态行优先级：连接中 > 证据未知 > 已连接 > 未连接。 */
@@ -297,7 +326,7 @@ export struct HomePage {
         Text(this.state.currentProfile || $r('app.string.home_no_profile')).fontSize(13)
           .fontColor($r('app.color.text_secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
       }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-      Image($r('app.media.box_cat_round')).width(44).height(44).borderRadius(22)
+      Image($r('app.media.clashh_logo')).width(44).height(44).objectFit(ImageFit.Contain)
     }
     .width(PageWidth(this.widthBp, this.heightBp)).constraintSize({ maxWidth: 840 })
     .padding({ left: 16, right: 16 })
@@ -348,10 +377,13 @@ export struct HomePage {
           if (!this.state.connected && !this.state.connecting && this.connectError.length > 0) {
             Text(this.connectError).fontSize(11).fontColor($r('app.color.error'))
               .maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
+            Text($r('app.string.experience_connect_next')).fontSize(11)
+              .fontColor($r('app.color.text_secondary'))
           }
         }.layoutWeight(1).alignItems(HorizontalAlign.Start).justifyContent(FlexAlign.Center)
         Button((this.state.connecting || this.reconnecting) ? $r('app.string.home_connecting') :
-          (this.state.connected ? $r('app.string.home_disconnect') : $r('app.string.home_connect')))
+          (this.needsConfig() ? $r('app.string.home_go_config') :
+            (this.state.connected ? $r('app.string.home_disconnect') : $r('app.string.home_connect'))))
           .type(ButtonType.Capsule).height(36).fontSize(14).fontWeight(FontWeight.Medium)
           .backgroundColor(this.state.connected ? $r('app.color.error') : $r('app.color.brand'))
           .fontColor(Color.White).padding({ left: 20, right: 20 })
@@ -361,6 +393,16 @@ export struct HomePage {
       .padding(16).width('100%').borderRadius(16)
       .backgroundColor($r('app.color.container_background'))
       .alignItems(VerticalAlign.Center)
+
+      if (this.needsConfig() && !this.state.connecting && !this.reconnecting) {
+        Column({ space: 6 }) {
+          Text($r('app.string.experience_start_title')).fontSize(15).fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_primary'))
+          Text($r('app.string.experience_start_steps')).fontSize(13)
+            .fontColor($r('app.color.text_secondary'))
+        }.width('100%').alignItems(HorizontalAlign.Start).padding(16)
+          .backgroundColor($r('app.color.container_background')).borderRadius(16)
+      }
 
       this.TrafficCard()
 

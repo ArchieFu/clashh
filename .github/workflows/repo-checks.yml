@@ -1,7 +1,7 @@
 name: repo-checks
 
 # 静态检查与宿主测试：不构建 HAP、不接触签名材料、不需要任何 secret。
-# 脚本说明见 scripts/check-no-secrets.sh 与 docs/security/signing-credential-rotation.md。
+# 脚本说明见 scripts/check-no-secrets.sh 与 NOTICE.md。
 
 on:
   push:
@@ -52,7 +52,8 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          # 宿主测试调用 Node 的 stripTypeScriptTypes 来加载实际 ArkTS 逻辑。
+          node-version: '24'
 
       - name: Run tool tests
         run: node --test tools/*.test.mjs

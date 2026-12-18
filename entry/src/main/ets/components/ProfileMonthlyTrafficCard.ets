@@ -32,6 +32,7 @@ export struct ProfileMonthlyTrafficSection {
   private mounted: boolean = false;
   private reloadId: number = 0;
   private profiles: Profile[] = [];
+  private retiredProfiles: MonthlyTrafficProfileRef[] = [];
 
   aboutToAppear(): void {
     this.mounted = true;
@@ -59,6 +60,7 @@ export struct ProfileMonthlyTrafficSection {
       const store = await new ProfileRepository(context).list();
       if (!this.mounted || !this.active || id !== this.reloadId) return;
       this.profiles = store.profiles;
+      this.retiredProfiles = Array.isArray(store.retiredTrafficProfiles) ? store.retiredTrafficProfiles : [];
       this.profilesLoaded = true;
       this.updateRows();
     } catch (_) {
@@ -75,9 +77,11 @@ export struct ProfileMonthlyTrafficSection {
       const ref: MonthlyTrafficProfileRef = { uid: profile.uid, name: profile.name };
       return ref;
     });
-    const unknownLabel: string = (this.profilesLoaded && this.profiles.length > 0)
+    // 成功读取空库也意味着历史配置已删除，而不是「配置信息不可用」。
+    const unknownLabel: string = this.profilesLoaded
       ? I18n.t('profile_deleted_label') : I18n.t('profile_unavailable_label');
-    const next: MonthlyTrafficDisplayRow[] = monthlyTrafficDisplayRows(this.monthly, refs, unknownLabel);
+    const next: MonthlyTrafficDisplayRow[] = monthlyTrafficDisplayRows(this.monthly, refs, unknownLabel,
+      this.profilesLoaded ? this.retiredProfiles : [], I18n.t('profile_deleted_suffix'));
     const totals = monthlyTrafficTotals(this.monthly);
     const gapTotals = monthlyGapTotals(this.gaps);
     this.totalBytes = Math.min(Number.MAX_SAFE_INTEGER, totals.up + totals.down);

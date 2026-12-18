@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
+import test from 'node:test';
+const read = name => readFileSync(new URL('../entry/src/main/ets/service/' + name, import.meta.url), 'utf8');
+const plain = text => stripTypeScriptTypes(text.replace(/^import[\s\S]*?;\n/gm,'').replace(/^export /gm,''));
+const deferred = () => { let resolve, reject; const promise = new Promise((a,b)=>{resolve=a;reject=b}); return {promise,resolve,reject}; };
+function fixture() {
+  const lease = new Function(plain(read('ProfileOperationLease.ets'))+';return {tryAcquireProfileLease,ownsProfileLease,releaseProfileLease};')();
+  const restore = new Function('tryAcquireProfileLease','ownsProfileLease','releaseProfileLease',plain(read('BackupRestoreGate.ets'))+';return {isProfileRestoreInProgress,beginProfileRestore,endProfileRestore};')(
+    lease.tryAcquireProfileLease,lease.ownsProfileLease,lease.releaseProfileLease);
+  const queueClass = new Function(plain(read('SubscriptionPolicy.ets'))+';return ProfileOperationQueue;')();
+  const connectGate = new (new Function(plain(read('VpnPresence.ets'))+';return VpnConnectGate;')())();
+  const i18n={t:k=>k};
+  const profile={uid:'p',type:'remote',url:'https://example.invalid',name:'P',updated:1,autoUpdate:true};
+  const events=[]; const calls=[]; const downloadStarted=deferred(); const download=deferred(); const loadStarted=deferred(); const load=deferred(); const startReached=deferred(); const tun=deferred();
+  let rescue=false, failLoad=false;
+  const repoCode=plain(read('ProfileRepository.ets'));
+  const Repo = new Function('ProfileOperationQueue','I18n','ProfileType','fileIo','isProfileRestoreInProgress','inspectSubscriptionUrl',
+    'tryAcquireProfileLease','ownsProfileLease','releaseProfileLease','shouldCheckSubscription',repoCode+';return ProfileRepository;')(
+      queueClass,i18n,{Remote:'remote',Local:'local'},{readText:async()=> 'old'},
+      restore.isProfileRestoreInProgress,()=>({valid:true,secure:true}),lease.tryAcquireProfileLease,lease.ownsProfileLease,lease.releaseProfileLease,()=>true);
+  const repo=new Repo({filesDir:'/fixture'});
+  repo.listInternal=async()=>({profiles:[profile],current:'p'});
+  repo.ensureSubscriptionUrl=()=>{};
+  repo.exists=async()=>false;
+  repo.download=async()=>{events.push('download');downloadStarted.resolve();return await download.promise;};
+  repo.saveIndex=async()=>{};
+  repo.removeQuietly=async()=>{};
+  repo.listForPresentation=async()=>({store:{profiles:[profile],current:'p'},rescueUids:rescue?['p']:[],cleanupUids:[]});
+  const srv=read('VpnControlService.ets');
+  const method=srv.slice(srv.indexOf('  static async start('),srv.indexOf('\n  /**\n   * 释放保活'));
+  const mockSvc={awaitReleaseIdle:async()=>{},settleNetwork:async()=>{},vpnWant:()=>({})};
+  const client={
+    getState:()=> 'connected',
+    request:async(name,args)=>{calls.push(name); if(name==='Load'){loadStarted.resolve(); if(failLoad)throw Error('load failed'); return await load.promise;} if(name==='StartClash'){startReached.resolve();return await tun.promise;}},
+    disconnect:async()=>events.push('disconnect')
+  };
+  const Session=class {async read(){return {desired:true,profileId:'p'}} async write(v){events.push('intent:'+v.desired)}};
+  const start = new Function('VpnControlService','isProfileRestoreInProgress','connectGate','ClashClient','hilog','TAG','awaitWarmUp',
+    'tryAcquireProfileLease','releaseProfileLease','ProfileRepository','I18n','VpnSessionStore','cancelCoreRelease','ClashClientState',
+    'loadRuntimeSettings','RpcMethod','backgroundKeeper','runVpnStepBeforeDeadline','vpnExtension','VPN_FAILURE_CLEANUP_MS','resetWarmUp',
+    stripTypeScriptTypes('class Lifecycle {'+method+'}')+';return Lifecycle.start;')(
+      mockSvc,restore.isProfileRestoreInProgress,connectGate,{getInstance:()=>client},{info:()=>{},warn:()=>{}},'test',async()=>{},
+      lease.tryAcquireProfileLease,lease.releaseProfileLease,function(){return repo;},i18n,Session,()=>{},
+      {Connected:'connected'},async()=>({}),{SetOptionState:'SetOptionState',Load:'Load',StartClash:'StartClash'},
+      {start:async()=>events.push('keeper-start'),stop:async()=>events.push('keeper-stop')},async()=>true,{},100,()=>{});
+  return {lease,restore,repo,events,calls,downloadStarted,download,loadStarted,load,startReached,tun,start,failLoad:()=>{failLoad=true},setRescue:()=>{rescue=true}};
+}
+test('real startup method holds shared lease through Load and StartClash; actual update cannot download',async()=>{
+ const f=fixture();
+ const started=f.start({});
+ await f.loadStarted.promise;
+ await assert.rejects(f.repo.update({uid:'p'}),/subscription_operation_busy/);
+ assert.equal(f.restore.beginProfileRestore(),false);
+ assert.deepEqual(f.events,['intent:true']);
+ f.load.resolve(); await f.startReached.promise;
+ await assert.rejects(f.repo.update({uid:'p'},false,true),/subscription_operation_busy/);
+ assert.deepEqual(f.calls,['SetOptionState','Load','StartClash']);
+ f.tun.resolve(); await started;
+ const next=f.lease.tryAcquireProfileLease(); assert.notEqual(next,0); f.lease.releaseProfileLease(next);
+});
+test('actual subscription update blocks startup until settled; rejected startup never disconnects other operation',async()=>{
+ const f=fixture();
+ const updating=f.repo.update({uid:'p'});
+ await f.downloadStarted.promise;
+ await assert.rejects(f.start({},false,true),/subscription_operation_busy/);
+ await assert.rejects(f.start({},true),/subscription_operation_busy/);
+ assert.deepEqual(f.events,['download']); assert.deepEqual(f.calls,[]);
+ f.download.reject(Error('scripted download failure'));
+ await assert.rejects(updating);
+ const next=f.lease.tryAcquireProfileLease(); assert.notEqual(next,0); f.lease.releaseProfileLease(next);
+});
+test('failed startup releases lease before next operation; rescue state blocks actual Load and StartClash',async()=>{
+ const f=fixture();f.failLoad();
+ await assert.rejects(f.start({}),/load failed/);
+ assert.deepEqual(f.calls,['SetOptionState','Load']); assert.ok(f.events.includes('disconnect'));
+ const next=f.lease.tryAcquireProfileLease();assert.notEqual(next,0);f.lease.releaseProfileLease(next);
+ const blocked=fixture();blocked.setRescue();
+ await assert.rejects(blocked.start({},true),/subscription_rescue_required/);
+ assert.deepEqual(blocked.calls,[]);
+});
+test('expired token cannot release a new lease, and restore blocks all ordinary leases',()=>{
+ const f=fixture();const old=f.lease.tryAcquireProfileLease();f.lease.releaseProfileLease(old);
+ const current=f.lease.tryAcquireProfileLease();f.lease.releaseProfileLease(old);
+ assert.equal(f.lease.ownsProfileLease(current),true);assert.equal(f.restore.beginProfileRestore(),false);
+ f.lease.releaseProfileLease(current);assert.equal(f.restore.beginProfileRestore(),true);
+ assert.equal(f.lease.tryAcquireProfileLease(),0);f.restore.endProfileRestore();
+});

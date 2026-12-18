@@ -40,8 +40,18 @@ export interface Profile {
   url?: string;
   /** 更新时间戳 */
   updated?: number;
+  /** 置顶排序值（通常为毫秒时间）；缺失或 0 为未置顶，不改变当前配置。 */
+  pinnedAt?: number;
   /** 用户信息 */
   extra?: SubscriptionInfo;
+  /** HTTPS 自动检查的显式开关，缺失表示关闭。 */
+  autoUpdate?: boolean;
+  /** 最近一次实际发起的订阅检查（毫秒）。 */
+  lastCheckAt?: number;
+  /** 最近一次网络检查结果；updated 仍只表示最后成功应用。 */
+  lastCheckResult?: string;
+  /** 已核验并提交的订阅事务身份；仅用于区分救援与提交后清理。 */
+  updateCommitId?: string;
   /** 每个可选代理组当前选中的节点，用于重载配置后恢复。 */
   proxySelected?: Record<string, string>;
 }

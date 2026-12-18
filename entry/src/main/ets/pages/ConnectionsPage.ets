@@ -15,6 +15,11 @@ import { showClashToast } from '../common/ClashPopup';
 import { immersiveDestinationTitle } from '../common/ImmersiveDestinationTitle';
 import { ClashClient, ClashClientState, ConnectionInfo, I18n, RpcMethod } from 'proxy_core';
 import { pasteboard } from '@kit.BasicServicesKit';
+import { common } from '@kit.AbilityKit';
+import bundleManager from '@ohos.bundle.bundleManager';
+import { systemShare } from '@kit.ShareKit';
+import { uniformTypeDescriptor } from '@kit.ArkData';
+import { diagnosticSnapshot } from '../service/DiagnosticSnapshot';
 import { isOwnVpnActive } from '../service/VpnNetworkStatus';
 import { maskHost } from '../service/DiagSanitize';
 import { ConnectionListStore } from '../viewmodel/ProxyViewModel';
@@ -50,20 +55,36 @@ export struct ConnectionsPage {
   @State loaded: boolean = false;
   @State kernelConnected: boolean = false;
   @State lastSuccessAt: number = 0;
+  @StorageLink('ClashH.appForeground') @Watch('syncVisibility') appForeground: boolean = true;
+  private pageShown: boolean = false;
+  @State reportPreview: string = '';
+  @State reportBuilding: boolean = false;
   private timer: number = -1;
   /** 刷新失败后的退避截止时间：避免每秒都打 RPC，同时保持自动重试。 */
   private nextRetryAt: number = 0;
 
-  aboutToAppear(): void {
-    this.refresh();
-    this.timer = setInterval(() => this.refresh(), 1000);
+  aboutToAppear(): void {}
+
+  private setPageShown(shown: boolean): void {
+    this.pageShown = shown;
+    this.syncVisibility();
   }
 
-  aboutToDisappear(): void {
-    if (this.timer >= 0) {
+  syncVisibility(): void {
+    if (this.pageShown && this.appForeground) {
+      if (this.timer < 0) {
+        void this.refresh();
+        this.timer = setInterval(() => { void this.refresh(); }, 1000);
+      }
+    } else if (this.timer >= 0) {
       clearInterval(this.timer);
       this.timer = -1;
     }
+  }
+
+  aboutToDisappear(): void {
+    this.setPageShown(false);
+    this.reportPreview = '';
   }
 
   private syncFromStore(): void {
@@ -74,6 +95,7 @@ export struct ConnectionsPage {
   }
 
   async refresh(): Promise<void> {
+    if (!this.pageShown || !this.appForeground) return;
     this.kernelConnected = this.client.getState() === ClashClientState.Connected;
     if (!this.kernelConnected) {
       // 内核未连接不是“零连接”：保留上次列表，标记 stale，重连后自动刷新。
@@ -209,56 +231,52 @@ export struct ConnectionsPage {
     this.checking = false;
   }
 
-  // 脱敏诊断输出：只含状态、数量、聚合流量与错误文本，不含订阅地址、
-  // 节点服务器地址/IP、规则匹配值等可定位到私密端点的内容。
-  async copyReport(): Promise<void> {
-    const lines: string[] = [];
-    lines.push(I18n.t('diag_report_title'));
-    lines.push(I18n.t('diag_report_time', this.clockTime()));
-    lines.push(I18n.t('diag_report_app_version'));
-    lines.push(I18n.t('diag_report_core_version', await this.coreVersion()));
-    const active = await isOwnVpnActive().catch((): boolean | null => null);
-    lines.push(I18n.t('diag_report_vpn_interface',
-      active === true ? I18n.t('diag_report_vpn_registered') :
-        active === false ? I18n.t('diag_report_vpn_unregistered') : I18n.t('diag_report_query_failed')));
-    lines.push(I18n.t('diag_report_core_connection',
-      this.client.getState() === ClashClientState.Connected ?
-        I18n.t('diag_report_core_connected') : I18n.t('diag_report_core_disconnected')));
-    let up = 0;
-    let down = 0;
-    this.items.forEach((item: ConnectionInfo) => {
-      up += item.upload;
-      down += item.download;
-    });
-    lines.push(I18n.t('diag_report_connections', this.items.length, this.formatBytes(up), this.formatBytes(down)));
-    if (this.stale) {
-      lines.push(I18n.t('diag_report_connection_list_stale') + this.lastSuccessText());
-    }
-    this.checks.forEach((check: DiagCheck) => {
-      lines.push(I18n.t('diag_report_check', check.label, check.detail));
-    });
-    lines.push(I18n.t('diag_report_last_error',
-      this.lastError.length > 0 ? this.errorAt + ' ' + this.lastError : I18n.t('diag_report_none')));
-    const report = lines.join(String.fromCharCode(10));
+  // 先生成固定字段预览；复制/分享只能使用当前预览，绝不导出原始错误或日志。
+  async previewReport(): Promise<void> {
+    if (this.reportBuilding) return;
+    this.reportBuilding = true;
+    this.reportPreview = '';
     try {
-      const board = pasteboard.getSystemPasteboard();
-      await board.setData(pasteboard.createPlainTextData(report));
-      this.toast($r('app.string.diag_copy_ok'));
-    } catch (error) {
-      this.toast(I18n.t('diag_copy_failed', (error as Error).message));
+      let appVersion = '';
+      try {
+        const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
+        appVersion = info.versionName + ' (' + String(info.versionCode) + ')';
+      } catch (_) {}
+      const active = await isOwnVpnActive().catch((): boolean | null => null);
+      let up = 0;
+      let down = 0;
+      this.items.forEach((item: ConnectionInfo) => { up += item.upload; down += item.download; });
+      const snapshot = diagnosticSnapshot({ appVersion, vpnActive: active,
+        coreConnected: this.client.getState() === ClashClientState.Connected,
+        connectionCount: this.items.length, uploadBytes: up, downloadBytes: down, stale: this.stale });
+      if (this.pageShown && this.appForeground) this.reportPreview = snapshot;
+    } finally {
+      this.reportBuilding = false;
     }
   }
 
-  private async coreVersion(): Promise<string> {
-    if (this.client.getState() !== ClashClientState.Connected) {
-      return I18n.t('core_not_connected');
-    }
+  async copyReport(): Promise<void> {
+    if (!this.reportPreview) return;
     try {
-      const raw = await this.client.request(RpcMethod.GetVersion, [], 5000);
-      const parsed = JSON.parse(raw) as VersionPayload;
-      return parsed.version ?? I18n.t('common_unknown');
-    } catch (error) {
-      return I18n.t('diag_report_query_failed');
+      await pasteboard.getSystemPasteboard().setData(pasteboard.createPlainTextData(this.reportPreview));
+      this.toast($r('app.string.diag_copy_ok'));
+    } catch (_) {
+      this.toast(I18n.t('experience_export_failed'));
+    }
+  }
+
+  async shareReport(): Promise<void> {
+    if (!this.reportPreview) return;
+    try {
+      const data = new systemShare.SharedData({ utd: uniformTypeDescriptor.UniformDataType.PLAIN_TEXT,
+        title: I18n.t('diag_report_title'), content: this.reportPreview });
+      const controller = new systemShare.ShareController(data);
+      await controller.show(this.getUIContext().getHostContext() as common.UIAbilityContext, {
+        anchor: 'diagnosticShare', previewMode: systemShare.SharePreviewMode.DETAIL,
+        selectionMode: systemShare.SelectionMode.SINGLE
+      });
+    } catch (_) {
+      this.toast(I18n.t('experience_export_failed'));
     }
   }
 
@@ -383,6 +401,8 @@ export struct ConnectionsPage {
         .scrollBar(BarState.Off)
       }.width('100%').height('100%').alignItems(HorizontalAlign.Center)
     }
+    .onShown(() => this.setPageShown(true))
+    .onHidden(() => this.setPageShown(false))
     .title($r('app.string.connections_title'), this.destinationTitle)
     .hideBackButton(false)
     .width('100%').height('100%').backgroundColor($r('app.color.background'))
@@ -415,12 +435,25 @@ export struct ConnectionsPage {
           .height(32).fontSize(12).type(ButtonType.Capsule).layoutWeight(1)
           .enabled(!this.checking)
           .onClick(() => this.runChecks())
-        Button($r('app.string.diag_copy_report'))
+        Button($r('app.string.experience_preview'))
           .height(32).fontSize(12).type(ButtonType.Capsule).layoutWeight(1)
           .backgroundColor($r('app.color.button_container_background'))
           .fontColor($r('app.color.text_primary'))
-          .onClick(() => this.copyReport())
+          .enabled(!this.reportBuilding)
+          .onClick(() => this.previewReport())
       }.width('100%')
+      if (this.reportPreview.length > 0) {
+        Text($r('app.string.experience_preview_hint')).fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
+        Text(this.reportPreview).fontSize(12).copyOption(CopyOptions.None).width('100%')
+        Row({ space: 8 }) {
+          Button($r('app.string.diag_copy_report')).layoutWeight(1).constraintSize({ minHeight: 44 })
+            .onClick(() => { this.copyReport(); })
+          Button($r('app.string.experience_share')).id('diagnosticShare').layoutWeight(1).constraintSize({ minHeight: 44 })
+            .onClick(() => { this.shareReport(); })
+          Button($r('app.string.experience_close_preview')).layoutWeight(1).constraintSize({ minHeight: 44 })
+            .onClick(() => { this.reportPreview = ''; })
+        }.width('100%')
+      }
     }
     .padding(12).width('100%')
     .backgroundColor($r('app.color.container_background')).borderRadius(10)

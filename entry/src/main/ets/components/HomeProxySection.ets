@@ -72,12 +72,14 @@ export struct HomeProxySection {
     if (this.active) {
       this.refresh();
     } else {
-      // 离开首页就停止测速轮询，回来时由 refresh 重新对齐。
+      // 离开首页时停止测速轮询，并作废尚在等待租约的预览刷新。
+      this.vm.cancelRefresh();
       this.vm.stopPolling();
     }
   }
 
   aboutToDisappear(): void {
+    this.vm.cancelRefresh();
     this.vm.stopPolling();
   }
 

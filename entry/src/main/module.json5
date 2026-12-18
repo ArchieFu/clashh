@@ -13,9 +13,9 @@
         "name": "EntryAbility",
         "srcEntry": "./ets/entryability/EntryAbility.ets",
         "description": "$string:EntryAbility_desc",
-        "icon": "$media:layered_image",
+        "icon": "$media:clashh_icon",
         "label": "$string:EntryAbility_label",
-        "startWindowIcon": "$media:foreground_box_cat_large",
+        "startWindowIcon": "$media:clashh_startup",
         "startWindowBackground": "$color:start_window_background",
         "metadata": [
           { "name": "enable.remove.starting.window", "value": "true" }
@@ -43,7 +43,7 @@
         "name": "ClashVpnAbility",
         "srcEntry": "./ets/entryability/ClashVpnAbility.ets",
         "description": "$string:ClashVpnAbility_desc",
-        "icon": "$media:layered_image",
+        "icon": "$media:clashh_icon",
         "label": "$string:ClashVpnAbility_label",
         "type": "vpn",
         "exported": false
@@ -52,7 +52,7 @@
         "name": "ClashFormAbility",
         "srcEntry": "./ets/entryability/ClashFormAbility.ets",
         "description": "$string:ClashFormAbility_desc",
-        "icon": "$media:layered_image",
+        "icon": "$media:clashh_icon",
         "label": "$string:ClashFormAbility_label",
         "type": "form",
         "exported": false,

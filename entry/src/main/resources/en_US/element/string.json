@@ -118,7 +118,7 @@
     },
     {
       "name": "proxy_latency_test",
-      "value": "Latency Test"
+      "value": "Test"
     },
     {
       "name": "proxy_search",
@@ -163,18 +163,6 @@
     {
       "name": "card_busy",
       "value": "Switching…"
-    },
-    {
-      "name": "card_test_delay",
-      "value": "Test"
-    },
-    {
-      "name": "card_testing",
-      "value": "Testing…"
-    },
-    {
-      "name": "card_enter_hint",
-      "value": "Tap to open app"
     },
     {
       "name": "card_no_nodes",
@@ -435,6 +423,14 @@
     {
       "name": "config_import",
       "value": "Import"
+    },
+    {
+      "name": "config_downloading",
+      "value": "Downloading subscription…"
+    },
+    {
+      "name": "config_importing",
+      "value": "Importing profile…"
     },
     {
       "name": "config_import_cancelled",
@@ -941,6 +937,10 @@
       "value": "The configuration root must be a \"key: value\" mapping"
     },
     {
+      "name": "profile_deleted_suffix",
+      "value": " (Deleted)"
+    },
+    {
       "name": "profile_deleted_label",
       "value": "Deleted profile"
     },
@@ -1011,6 +1011,10 @@
     {
       "name": "profile_repo_desc_too_long",
       "value": "Note cannot exceed 500 characters"
+    },
+    {
+      "name": "profile_repo_download_timeout",
+      "value": "Subscription download timed out. Check your network, subscription URL and service availability, then retry. This does not indicate an unsupported format."
     },
     {
       "name": "profile_repo_download_failed",
@@ -1462,7 +1466,7 @@
     },
     {
       "name": "settings_language_zh",
-      "value": "Simplified Chinese"
+      "value": "简体中文"
     },
     {
       "name": "settings_off",
@@ -1975,6 +1979,394 @@
     {
       "name": "core_log_start_tun_failed",
       "value": "startTUN failed to start: %s"
+    },
+    {
+      "name": "experience_link_failed",
+      "value": "Could not open the link. Visit the ClashH repository in your browser."
+    },
+    {
+      "name": "experience_source",
+      "value": "View source"
+    },
+    {
+      "name": "experience_provenance",
+      "value": "Core provenance and build"
+    },
+    {
+      "name": "experience_license",
+      "value": "License and third-party notices"
+    },
+    {
+      "name": "experience_changelog",
+      "value": "Changelog"
+    },
+    {
+      "name": "experience_connect_next",
+      "value": "Check the profile and system VPN permission, then try again."
+    },
+    {
+      "name": "experience_start_title",
+      "value": "Get started"
+    },
+    {
+      "name": "experience_start_steps",
+      "value": "Import and enable your own profile, then return here to connect and allow the system VPN. ClashH does not provide subscriptions."
+    },
+    {
+      "name": "experience_settings_hint",
+      "value": "The defaults suit most users. Change DNS or the mixed port only if needed. Mainland China direct routing applies only in Rule mode."
+    },
+    {
+      "name": "experience_preview",
+      "value": "Preview sanitized diagnostics"
+    },
+    {
+      "name": "experience_preview_hint",
+      "value": "Only app version, connection state and aggregate counters are included. Review before copying or sharing."
+    },
+    {
+      "name": "experience_share",
+      "value": "Share"
+    },
+    {
+      "name": "experience_close_preview",
+      "value": "Close preview"
+    },
+    {
+      "name": "experience_export_failed",
+      "value": "The action did not complete. Try again. No diagnostics were uploaded."
+    },
+    {
+      "name": "backup_title",
+      "value": "Backup and restore"
+    },
+    {
+      "name": "backup_entry_description",
+      "value": "Encrypted local backup and offline restore"
+    },
+    {
+      "name": "backup_warning",
+      "value": "Backups contain subscriptions, nodes and credentials. Keep the file and password safe. Lost passwords cannot be recovered. Disconnect the VPN before restoring."
+    },
+    {
+      "name": "backup_password",
+      "value": "Backup password (at least 10 characters)"
+    },
+    {
+      "name": "backup_confirm_password",
+      "value": "Confirm the new backup password"
+    },
+    {
+      "name": "backup_export",
+      "value": "Export encrypted backup"
+    },
+    {
+      "name": "backup_import",
+      "value": "Select backup and preview"
+    },
+    {
+      "name": "backup_preview",
+      "value": "Contains %1$d profiles; exported %2$s"
+    },
+    {
+      "name": "backup_preview_hint",
+      "value": "Merge keeps current profiles and settings. Replace restores profiles and settings. Neither connects automatically."
+    },
+    {
+      "name": "backup_merge",
+      "value": "Merge as new profiles"
+    },
+    {
+      "name": "backup_replace",
+      "value": "Replace profiles and settings"
+    },
+    {
+      "name": "backup_confirm",
+      "value": "Restore"
+    },
+    {
+      "name": "backup_replace_warning",
+      "value": "The backup will replace the current profile list. Export your current data first. Continue?"
+    },
+    {
+      "name": "backup_merge_warning",
+      "value": "Keep existing profiles and settings, import separate profiles with auto-update disabled. Continue?"
+    },
+    {
+      "name": "backup_export_success",
+      "value": "Encrypted backup saved."
+    },
+    {
+      "name": "backup_restore_success",
+      "value": "Restore complete; VPN remains disconnected. Review UI preferences in Settings."
+    },
+    {
+      "name": "backup_password_rule",
+      "value": "Use a password of 10–128 characters, not only spaces."
+    },
+    {
+      "name": "backup_password_mismatch",
+      "value": "Passwords do not match."
+    },
+    {
+      "name": "backup_auth_failed",
+      "value": "Incorrect password or damaged backup. Current data is unchanged."
+    },
+    {
+      "name": "backup_invalid",
+      "value": "Invalid backup format or contents."
+    },
+    {
+      "name": "backup_unsupported",
+      "value": "Unsupported backup version."
+    },
+    {
+      "name": "backup_too_large",
+      "value": "Backup content exceeds 24 MiB, including JSON escaping and metadata."
+    },
+    {
+      "name": "backup_requires_offline",
+      "value": "Disconnect VPN and wait for connection or recovery operations to finish."
+    },
+    {
+      "name": "backup_busy",
+      "value": "Restore is in progress. Try again later."
+    },
+    {
+      "name": "backup_settings_rollback_failed",
+      "value": "Settings rollback failed. Check local settings before retrying."
+    },
+    {
+      "name": "backup_operation_failed",
+      "value": "Operation did not complete. Check file permissions and free space, then retry."
+    },
+    {
+      "name": "subscription_failed_retained",
+      "value": "Update was not applied. Original profile retained; try again."
+    },
+    {
+      "name": "subscription_rollback_failed",
+      "value": "Update failed and rollback could not be confirmed. Disconnect VPN and choose Restore original profile if a rescue copy is available."
+    },
+    {
+      "name": "subscription_auto_on",
+      "value": "Auto check: on (daily)"
+    },
+    {
+      "name": "subscription_auto_off",
+      "value": "Auto check: off"
+    },
+    {
+      "name": "subscription_auto_hint",
+      "value": "Checks due HTTPS subscriptions while the app is in the foreground, not at guaranteed background times."
+    },
+    {
+      "name": "subscription_quota_unknown",
+      "value": "Provider quota: unavailable"
+    },
+    {
+      "name": "subscription_quota",
+      "value": "Provider remaining %s · expires %s"
+    },
+    {
+      "name": "subscription_last_check",
+      "value": "Checked %s · %s"
+    },
+    {
+      "name": "subscription_result_never",
+      "value": "Not checked"
+    },
+    {
+      "name": "subscription_result_unchanged",
+      "value": "Unchanged"
+    },
+    {
+      "name": "subscription_result_updated",
+      "value": "Updated"
+    },
+    {
+      "name": "subscription_result_failed_retained",
+      "value": "Failed; original retained"
+    },
+    {
+      "name": "subscription_result_rollback_failed",
+      "value": "Failed; rollback unconfirmed"
+    },
+    {
+      "name": "subscription_auto_https_only",
+      "value": "Auto check requires HTTPS"
+    },
+    {
+      "name": "subscription_https_required",
+      "value": "Automatic checks require an HTTPS subscription"
+    },
+    {
+      "name": "subscription_rescue_hint",
+      "value": "A rescue copy is available. Restore it before updating or enabling this profile."
+    },
+    {
+      "name": "subscription_rescue_confirm",
+      "value": "Disconnect VPN first. Recovery cancels pending automatic reconnection and verifies the pre-update profile and core runtime. VPN will not connect automatically; the rescue copy stays if recovery fails. Continue?"
+    },
+    {
+      "name": "subscription_rescue_action",
+      "value": "Restore original profile"
+    },
+    {
+      "name": "subscription_rescue_running",
+      "value": "Restoring…"
+    },
+    {
+      "name": "subscription_rescue_success",
+      "value": "Original profile restored and verified. Updates are available again."
+    },
+    {
+      "name": "subscription_rescue_action_failed",
+      "value": "Recovery was not completed. Keep the rescue copy and retry: %s"
+    },
+    {
+      "name": "subscription_rescue_required",
+      "value": "This profile still has a rescue copy. Restore the original profile first."
+    },
+    {
+      "name": "subscription_rescue_missing",
+      "value": "The rescue copy is missing or damaged. Recovery was not performed."
+    },
+    {
+      "name": "subscription_rescue_failed",
+      "value": "Recovery could not be confirmed. The rescue copy is retained; retry recovery."
+    },
+    {
+      "name": "subscription_operation_busy",
+      "value": "A connection or profile operation is in progress. Try again shortly."
+    },
+    {
+      "name": "subscription_cleanup_pending",
+      "value": "The new profile is verified and saved. Its obsolete copy needs cleanup; old content will not be restored."
+    },
+    {
+      "name": "subscription_cleanup_confirm",
+      "value": "The new profile is applied. Only its obsolete copy will be deleted; the current profile and connection stay unchanged. Continue?"
+    },
+    {
+      "name": "subscription_cleanup_action",
+      "value": "Finish cleanup"
+    },
+    {
+      "name": "subscription_cleanup_running",
+      "value": "Cleaning up…"
+    },
+    {
+      "name": "subscription_cleanup_success",
+      "value": "Obsolete copy removed. Current profile unchanged."
+    },
+    {
+      "name": "subscription_cleanup_required",
+      "value": "A committed update has an obsolete copy. Finish cleanup first."
+    },
+    {
+      "name": "subscription_cleanup_failed",
+      "value": "Cleanup was not completed. The current profile is retained; retry."
+    },
+    {
+      "name": "subscription_cleanup_action_failed",
+      "value": "Cleanup was not completed: %s"
+    },
+    {
+      "name": "profile_response_html",
+      "value": "This URL returned a web or login page, not a node subscription. Use the panel’s Standard subscription link and check the server address and access permissions."
+    },
+    {
+      "name": "profile_response_xray",
+      "value": "This is an Xray JSON configuration and cannot be imported directly. Choose a Clash/mihomo subscription or a Standard node-link subscription, or scan an individual node."
+    },
+    {
+      "name": "subscription_auto_visible_hint",
+      "value": "Off by default. Checks this subscription every 24 hours while the app is in the foreground; it does not connect the VPN."
+    },
+    {
+      "name": "subscription_auto_local_hint",
+      "value": "Local files and individual nodes have no subscription URL, so automatic checks are unavailable. Import them again to update."
+    },
+    {
+      "name": "backup_export_description",
+      "value": "Save current profiles, node selections and supported settings to an encrypted file without changing current data."
+    },
+    {
+      "name": "backup_restore_description",
+      "value": "Choose an existing backup, enter its original password, then preview before merging or replacing."
+    },
+    {
+      "name": "backup_select_file",
+      "value": "Choose backup file"
+    },
+    {
+      "name": "backup_decrypt",
+      "value": "Decrypt and preview"
+    },
+    {
+      "name": "backup_original_password",
+      "value": "Enter this backup’s password"
+    },
+    {
+      "name": "backup_file_selected",
+      "value": "Backup file selected"
+    },
+    {
+      "name": "backup_choose_other_file",
+      "value": "Choose another file"
+    },
+    {
+      "name": "backup_export_password_hint",
+      "value": "Set a 10–128 character password for the new backup and confirm it."
+    },
+    {
+      "name": "backup_restore_password_hint",
+      "value": "Enter the password used to create this backup. No confirmation is needed."
+    },
+    {
+      "name": "backup_back_to_actions",
+      "value": "Back to backup actions"
+    },
+    {
+      "name": "backup_restore_section",
+      "value": "Restore backup"
+    },
+    {
+      "name": "backup_preview_title",
+      "value": "Review backup contents"
+    },
+    {
+      "name": "vpn_tun_create_timeout",
+      "value": "System VPN interface creation timed out. Please try again."
+    },
+    {
+      "name": "vpn_process_protect_timeout",
+      "value": "VPN process protection timed out. Please try again."
+    },
+    {
+      "name": "config_edit",
+      "value": "Edit"
+    },
+    {
+      "name": "config_pin",
+      "value": "Pin"
+    },
+    {
+      "name": "config_unpin",
+      "value": "Unpin"
+    },
+    {
+      "name": "config_pinned",
+      "value": "Pinned"
+    },
+    {
+      "name": "config_swipe_hint",
+      "value": "Tap to switch profiles; swipe left to edit, update or delete; swipe right to pin."
+    },
+    {
+      "name": "about_version",
+      "value": "Version"
     }
   ]
 }

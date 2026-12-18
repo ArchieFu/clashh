@@ -31,9 +31,6 @@
     { "name": "card_sheen_mid", "value": "#0FFFFFFF" },
     { "name": "card_sheen_end", "value": "#00FFFFFF" },
     { "name": "card_glass_border", "value": "#99FFFFFF" },
-    { "name": "card_rocket_off_bg", "value": "#14000000" },
-    { "name": "card_delay_good", "value": "#FF1B8A5A" },
-    { "name": "card_delay_mid", "value": "#FFB26A00" },
-    { "name": "card_delay_bad", "value": "#FFD93A20" }
+    { "name": "card_rocket_off_bg", "value": "#14000000" }
   ]
 }

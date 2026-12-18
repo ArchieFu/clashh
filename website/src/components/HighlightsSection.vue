@@ -1,41 +1,12 @@
 <script setup>
-import { ref, reactive, onBeforeUnmount } from 'vue';
+import { ref } from 'vue';
 import AppIcon from './AppIcon.vue';
 
-const widgetNodes = reactive([
-  { name: '香港 01', delay: 32 },
-  { name: '新加坡 01', delay: 58 },
-  { name: '日本 01', delay: 76 },
-]);
-
 const widgetConnected = ref(false);
-const widgetTesting = ref(false);
-const testTimers = new Set();
 
 function toggleWidget() {
   widgetConnected.value = !widgetConnected.value;
 }
-
-function testWidget() {
-  if (widgetTesting.value) return;
-  widgetTesting.value = true;
-  widgetNodes.forEach((node) => {
-    node.delay = null;
-  });
-  widgetNodes.forEach((node, index) => {
-    const timer = setTimeout(() => {
-      testTimers.delete(timer);
-      node.delay = 22 + Math.round(Math.random() * 58);
-      if (index === widgetNodes.length - 1) widgetTesting.value = false;
-    }, 420 + index * 240);
-    testTimers.add(timer);
-  });
-}
-
-onBeforeUnmount(() => {
-  testTimers.forEach((timer) => clearTimeout(timer));
-  testTimers.clear();
-});
 </script>
 
 <template>
@@ -68,10 +39,6 @@ onBeforeUnmount(() => {
               </li>
               <li>
                 <AppIcon name="check" :size="14" :stroke-width="2.4" />
-                2×2 卡片：3 个节点和延迟，还能直接测速
-              </li>
-              <li>
-                <AppIcon name="check" :size="14" :stroke-width="2.4" />
                 点卡片其他地方，直接进入 ClashH
               </li>
             </ul>
@@ -96,42 +63,10 @@ onBeforeUnmount(() => {
                 </button>
               </div>
 
-              <div class="widget widget--large" :class="{ 'is-on': widgetConnected }">
-                <div class="widget__top">
-                  <p class="widget__name">示例配置</p>
-                  <button
-                    class="widget__rocket"
-                    :class="{ 'is-on': widgetConnected }"
-                    type="button"
-                    :aria-pressed="widgetConnected"
-                    :aria-label="widgetConnected ? '断开连接（2×2 卡片演示）' : '连接（2×2 卡片演示）'"
-                    @click="toggleWidget"
-                  >
-                    <AppIcon name="rocket" :size="15" :stroke-width="2" />
-                  </button>
-                </div>
-                <ul class="widget__nodes">
-                  <li
-                    v-for="(node, index) in widgetNodes"
-                    :key="node.name"
-                    :class="{ 'is-current': widgetConnected && index === 0 }"
-                  >
-                    <i class="widget__dot" aria-hidden="true"></i>
-                    <span>{{ node.name }}</span>
-                    <b class="latin">{{ node.delay === null ? '···' : `${node.delay} ms` }}</b>
-                  </li>
-                </ul>
-                <div class="widget__foot">
-                  <span class="latin widget__more">+12</span>
-                  <button class="widget__test" type="button" :disabled="widgetTesting" @click="testWidget">
-                    {{ widgetTesting ? '测速中' : '测速' }}
-                  </button>
-                </div>
-              </div>
             </div>
             <p class="widget-caption">
               <span aria-live="polite">当前：{{ widgetConnected ? '已连接' : '未连接' }}</span>
-              <span>上为 2×1 小卡片，下为 2×2 卡片 · 点一下小火箭试试</span>
+              <span>2×1 桌面卡片 · 点一下小火箭试试</span>
               <span>界面示意，数据为模拟</span>
             </p>
           </div>
@@ -195,7 +130,7 @@ onBeforeUnmount(() => {
             </div>
             <div class="bg-notice">
               <span class="bg-notice__icon">
-                <img src="/brand/box-cat.png" alt="" width="30" height="30" />
+                <img src="/brand/clashh-logo.png" alt="" width="30" height="30" />
               </span>
               <div class="bg-notice__copy">
                 <b>ClashH 代理已连接</b>
@@ -527,15 +462,6 @@ onBeforeUnmount(() => {
     inset 0 1px 1px rgba(255, 255, 255, 0.7);
 }
 
-.widget__top {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-}
-
 .widget__name {
   padding-top: 2px;
   font-size: 14.5px;
@@ -588,93 +514,6 @@ onBeforeUnmount(() => {
 
 .widget__rocket.is-on svg {
   transform: translateY(-1px) scale(1.06);
-}
-
-.widget__nodes {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  gap: 0;
-  margin-top: 8px;
-}
-
-.widget__nodes li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4.5px 0;
-  color: rgba(255, 255, 255, 0.78);
-  font-size: 11.5px;
-  font-weight: 500;
-  line-height: 1.4;
-}
-
-.widget__dot {
-  flex-shrink: 0;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.45);
-  transition: background-color 0.25s ease, box-shadow 0.25s ease;
-}
-
-.widget__nodes b {
-  margin-left: auto;
-  color: rgba(255, 255, 255, 0.64);
-  font-size: 10px;
-  font-weight: 600;
-}
-
-.widget__nodes li.is-current {
-  color: #fff;
-  font-weight: 700;
-}
-
-.widget__nodes li.is-current .widget__dot {
-  background: #8ff5df;
-  box-shadow: 0 0 0 3px rgba(143, 245, 223, 0.22);
-}
-
-.widget__nodes li.is-current b {
-  color: #d9e7ff;
-}
-
-.widget__foot {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: auto;
-  padding-top: 4px;
-}
-
-.widget__more {
-  color: rgba(255, 255, 255, 0.82);
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.widget__test {
-  padding: 3px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.4;
-  transition:
-    background-color 0.2s ease,
-    opacity 0.2s ease;
-}
-
-.widget__test:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.28);
-}
-
-.widget__test:disabled {
-  opacity: 0.6;
 }
 
 .widget-caption {

@@ -137,18 +137,6 @@
       "value": "切换中…"
     },
     {
-      "name": "card_test_delay",
-      "value": "测速"
-    },
-    {
-      "name": "card_testing",
-      "value": "测速中…"
-    },
-    {
-      "name": "card_enter_hint",
-      "value": "点此进入应用"
-    },
-    {
       "name": "card_no_nodes",
       "value": "暂无节点 · 点此进入应用"
     },
@@ -407,6 +395,14 @@
     {
       "name": "config_import",
       "value": "导入"
+    },
+    {
+      "name": "config_downloading",
+      "value": "正在下载订阅…"
+    },
+    {
+      "name": "config_importing",
+      "value": "正在导入配置…"
     },
     {
       "name": "config_import_cancelled",
@@ -913,6 +909,10 @@
       "value": "配置顶层必须是 \"键: 值\" 映射结构"
     },
     {
+      "name": "profile_deleted_suffix",
+      "value": "（已删除）"
+    },
+    {
       "name": "profile_deleted_label",
       "value": "已删除配置"
     },
@@ -983,6 +983,10 @@
     {
       "name": "profile_repo_desc_too_long",
       "value": "备注不能超过 500 个字符"
+    },
+    {
+      "name": "profile_repo_download_timeout",
+      "value": "订阅下载超时。请检查网络连接、订阅地址和服务是否可用后重试。该错误不代表配置格式不支持。"
     },
     {
       "name": "profile_repo_download_failed",
@@ -1975,6 +1979,394 @@
     {
       "name": "core_log_start_tun_failed",
       "value": "startTUN 启动失败: %s"
+    },
+    {
+      "name": "experience_link_failed",
+      "value": "无法打开链接，请在浏览器中访问 ClashH 源码仓库。"
+    },
+    {
+      "name": "experience_source",
+      "value": "查看源码"
+    },
+    {
+      "name": "experience_provenance",
+      "value": "内核来源与构建"
+    },
+    {
+      "name": "experience_license",
+      "value": "许可与第三方声明"
+    },
+    {
+      "name": "experience_changelog",
+      "value": "更新记录"
+    },
+    {
+      "name": "experience_connect_next",
+      "value": "请检查配置和系统 VPN 授权，再重试连接。"
+    },
+    {
+      "name": "experience_start_title",
+      "value": "开始使用"
+    },
+    {
+      "name": "experience_start_steps",
+      "value": "先导入并启用你的配置，再回首页连接并允许系统 VPN。ClashH 不提供订阅。"
+    },
+    {
+      "name": "experience_settings_hint",
+      "value": "默认设置适合大多数人。仅在需要时调整 DNS 与混合端口；国内直连只在规则模式生效。"
+    },
+    {
+      "name": "experience_preview",
+      "value": "预览脱敏诊断"
+    },
+    {
+      "name": "experience_preview_hint",
+      "value": "仅包含应用版本、连接状态和汇总计数；请先查看，再决定是否复制或分享。"
+    },
+    {
+      "name": "experience_share",
+      "value": "分享"
+    },
+    {
+      "name": "experience_close_preview",
+      "value": "关闭预览"
+    },
+    {
+      "name": "experience_export_failed",
+      "value": "操作未完成，请重试。未上传任何诊断信息。"
+    },
+    {
+      "name": "backup_title",
+      "value": "备份与恢复"
+    },
+    {
+      "name": "backup_entry_description",
+      "value": "加密本机备份与离线恢复"
+    },
+    {
+      "name": "backup_warning",
+      "value": "备份包含订阅、节点及凭据。请妥善保管文件和密码，密码遗失后无法恢复。恢复前请断开 VPN。"
+    },
+    {
+      "name": "backup_password",
+      "value": "备份密码（至少 10 位）"
+    },
+    {
+      "name": "backup_confirm_password",
+      "value": "再次输入新备份密码"
+    },
+    {
+      "name": "backup_export",
+      "value": "导出加密备份"
+    },
+    {
+      "name": "backup_import",
+      "value": "选择备份并解密预览"
+    },
+    {
+      "name": "backup_preview",
+      "value": "包含 %1$d 份配置；导出时间 %2$s"
+    },
+    {
+      "name": "backup_preview_hint",
+      "value": "合并保留现有配置与设置；替换会恢复备份中的配置和设置。均不会自动连接。"
+    },
+    {
+      "name": "backup_merge",
+      "value": "合并为新配置"
+    },
+    {
+      "name": "backup_replace",
+      "value": "替换配置与设置"
+    },
+    {
+      "name": "backup_confirm",
+      "value": "确认恢复"
+    },
+    {
+      "name": "backup_replace_warning",
+      "value": "备份将替换当前配置列表。建议先导出现有数据。确认继续？"
+    },
+    {
+      "name": "backup_merge_warning",
+      "value": "保留现有配置与设置，导入配置另存且关闭自动更新。确认继续？"
+    },
+    {
+      "name": "backup_export_success",
+      "value": "加密备份已保存。"
+    },
+    {
+      "name": "backup_restore_success",
+      "value": "恢复完成，未连接 VPN。可在设置页确认界面偏好。"
+    },
+    {
+      "name": "backup_password_rule",
+      "value": "密码须为 10–128 位，不能仅为空格。"
+    },
+    {
+      "name": "backup_password_mismatch",
+      "value": "两次密码不一致。"
+    },
+    {
+      "name": "backup_auth_failed",
+      "value": "密码错误或备份已损坏，当前数据未更改。"
+    },
+    {
+      "name": "backup_invalid",
+      "value": "备份格式或内容无效。"
+    },
+    {
+      "name": "backup_unsupported",
+      "value": "不支持此备份版本。"
+    },
+    {
+      "name": "backup_too_large",
+      "value": "备份内容超过 24 MiB 上限（包含 JSON 转义及元数据）。"
+    },
+    {
+      "name": "backup_requires_offline",
+      "value": "请先断开 VPN，等待连接或恢复操作结束。"
+    },
+    {
+      "name": "backup_busy",
+      "value": "恢复操作正在进行，请稍后再试。"
+    },
+    {
+      "name": "backup_settings_rollback_failed",
+      "value": "设置回滚失败，请检查本机设置后重试。"
+    },
+    {
+      "name": "backup_operation_failed",
+      "value": "操作未完成，请检查文件权限和剩余空间后重试。"
+    },
+    {
+      "name": "subscription_failed_retained",
+      "value": "更新未生效，已保留原配置，请重试。"
+    },
+    {
+      "name": "subscription_rollback_failed",
+      "value": "更新失败且恢复未确认。请断开 VPN，在配置页选择恢复原配置（如有救援副本）。"
+    },
+    {
+      "name": "subscription_auto_on",
+      "value": "自动检查：开（每日）"
+    },
+    {
+      "name": "subscription_auto_off",
+      "value": "自动检查：关"
+    },
+    {
+      "name": "subscription_auto_hint",
+      "value": "仅在应用前台到期检查 HTTPS 订阅，不保证后台准点更新。"
+    },
+    {
+      "name": "subscription_quota_unknown",
+      "value": "服务商套餐：未提供"
+    },
+    {
+      "name": "subscription_quota",
+      "value": "服务商剩余 %s · 到期 %s"
+    },
+    {
+      "name": "subscription_last_check",
+      "value": "检查 %s · %s"
+    },
+    {
+      "name": "subscription_result_never",
+      "value": "尚未检查"
+    },
+    {
+      "name": "subscription_result_unchanged",
+      "value": "内容无变化"
+    },
+    {
+      "name": "subscription_result_updated",
+      "value": "已更新"
+    },
+    {
+      "name": "subscription_result_failed_retained",
+      "value": "失败，已保留原配置"
+    },
+    {
+      "name": "subscription_result_rollback_failed",
+      "value": "失败，恢复未确认"
+    },
+    {
+      "name": "subscription_auto_https_only",
+      "value": "自动检查仅支持 HTTPS"
+    },
+    {
+      "name": "subscription_https_required",
+      "value": "仅 HTTPS 订阅支持自动检查"
+    },
+    {
+      "name": "subscription_rescue_hint",
+      "value": "此配置保留了救援副本。请先恢复，再更新或启用。"
+    },
+    {
+      "name": "subscription_rescue_confirm",
+      "value": "请先断开 VPN。恢复会取消待自动重连意图、核验更新前的配置和内核运行时；不会自动连接，失败时保留救援副本。继续？"
+    },
+    {
+      "name": "subscription_rescue_action",
+      "value": "恢复原配置"
+    },
+    {
+      "name": "subscription_rescue_running",
+      "value": "正在恢复…"
+    },
+    {
+      "name": "subscription_rescue_success",
+      "value": "原配置已恢复并验证，可继续更新。"
+    },
+    {
+      "name": "subscription_rescue_action_failed",
+      "value": "恢复未完成，请保留救援副本并重试：%s"
+    },
+    {
+      "name": "subscription_rescue_required",
+      "value": "此配置仍有救援副本，请先恢复原配置。"
+    },
+    {
+      "name": "subscription_rescue_missing",
+      "value": "救援副本不存在或已损坏，未执行恢复。"
+    },
+    {
+      "name": "subscription_rescue_failed",
+      "value": "恢复未确认，救援副本已保留，可重试。"
+    },
+    {
+      "name": "subscription_operation_busy",
+      "value": "正在处理连接或配置，请稍后重试。"
+    },
+    {
+      "name": "subscription_cleanup_pending",
+      "value": "新配置已验证并保存，旧副本待清理。不会恢复旧内容。"
+    },
+    {
+      "name": "subscription_cleanup_confirm",
+      "value": "新配置已生效。仅删除已提交更新的旧副本，不改变当前配置或连接。继续？"
+    },
+    {
+      "name": "subscription_cleanup_action",
+      "value": "完成清理"
+    },
+    {
+      "name": "subscription_cleanup_running",
+      "value": "正在清理…"
+    },
+    {
+      "name": "subscription_cleanup_success",
+      "value": "旧副本已清理，当前配置未改变。"
+    },
+    {
+      "name": "subscription_cleanup_required",
+      "value": "已提交的更新存在待清理旧副本，请先完成清理。"
+    },
+    {
+      "name": "subscription_cleanup_failed",
+      "value": "清理未完成，当前配置保留，可重试。"
+    },
+    {
+      "name": "subscription_cleanup_action_failed",
+      "value": "清理未完成：%s"
+    },
+    {
+      "name": "profile_response_html",
+      "value": "订阅地址返回了网页或登录页，不是节点订阅。请使用面板的 Standard 订阅链接，并检查服务端地址与访问权限。"
+    },
+    {
+      "name": "profile_response_xray",
+      "value": "返回的是 Xray JSON 配置，当前不能直接导入。请在面板选择 Clash/mihomo 订阅，或 Standard 节点链接订阅，也可导入单节点二维码。"
+    },
+    {
+      "name": "subscription_auto_visible_hint",
+      "value": "默认关闭。开启后每24小时在前台检查一次订阅；不是自动连接VPN。"
+    },
+    {
+      "name": "subscription_auto_local_hint",
+      "value": "本地文件或单节点配置没有订阅地址，因此不提供自动检查；需更新时重新导入。"
+    },
+    {
+      "name": "backup_export_description",
+      "value": "把当前配置、节点选择及受支持设置保存到加密文件，不会更改当前数据。"
+    },
+    {
+      "name": "backup_restore_description",
+      "value": "选择已有备份，输入原备份密码后预览，再决定合并或替换。"
+    },
+    {
+      "name": "backup_select_file",
+      "value": "选择备份文件"
+    },
+    {
+      "name": "backup_decrypt",
+      "value": "解密并预览"
+    },
+    {
+      "name": "backup_original_password",
+      "value": "输入此备份的密码"
+    },
+    {
+      "name": "backup_file_selected",
+      "value": "已选择备份文件"
+    },
+    {
+      "name": "backup_choose_other_file",
+      "value": "重新选择文件"
+    },
+    {
+      "name": "backup_export_password_hint",
+      "value": "为新备份设置 10–128 位密码，并再次确认。"
+    },
+    {
+      "name": "backup_restore_password_hint",
+      "value": "输入创建此备份时的密码，无需重复输入。"
+    },
+    {
+      "name": "backup_back_to_actions",
+      "value": "返回备份操作"
+    },
+    {
+      "name": "backup_restore_section",
+      "value": "恢复备份"
+    },
+    {
+      "name": "backup_preview_title",
+      "value": "确认恢复内容"
+    },
+    {
+      "name": "vpn_tun_create_timeout",
+      "value": "创建系统 VPN 网卡超时，请重试"
+    },
+    {
+      "name": "vpn_process_protect_timeout",
+      "value": "保护 VPN 进程超时，请重试"
+    },
+    {
+      "name": "config_edit",
+      "value": "编辑"
+    },
+    {
+      "name": "config_pin",
+      "value": "置顶"
+    },
+    {
+      "name": "config_unpin",
+      "value": "取消置顶"
+    },
+    {
+      "name": "config_pinned",
+      "value": "已置顶"
+    },
+    {
+      "name": "config_swipe_hint",
+      "value": "点击切换配置；左滑编辑、更新或删除；右滑置顶。"
+    },
+    {
+      "name": "about_version",
+      "value": "版本"
     }
   ]
 }

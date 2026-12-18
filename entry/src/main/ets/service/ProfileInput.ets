@@ -177,6 +177,28 @@ export interface ConfigContentCheck {
   providerCount: number;
 }
 
+/** 只识别明确的非 Clash 响应格式；不保存正文、链接或节点字段。 */
+export function subscriptionResponseIssue(content: string): string {
+  const text = content.trim();
+  if (/^(?:<!doctype\s+html|<html(?:\s|>)|<head(?:\s|>)|<body(?:\s|>))/i.test(text)) {
+    return I18n.t('profile_response_html');
+  }
+  if (text.startsWith('{') || text.startsWith('[')) {
+    try {
+      const root = JSON.parse(text) as Object | null;
+      if (root !== null && typeof root === 'object' && !Array.isArray(root)) {
+        const map = root as Record<string, Object | undefined>;
+        // Clash JSON 也合法；优先保留它，不把包含附加 outbounds 字段的 Clash 内容误拒。
+        if (map['proxies'] !== undefined || map['proxy-providers'] !== undefined) return '';
+        if (Array.isArray(map['outbounds']) || Array.isArray(map['inbounds'])) {
+          return I18n.t('profile_response_xray');
+        }
+      }
+    } catch (_) { /* 非 JSON 交给真实 YAML 检查，不泄露原文。 */ }
+  }
+  return '';
+}
+
 export function inspectConfigContent(content: string): ConfigContentCheck {
   if (content.trim().length === 0) {
     return invalidConfig(I18n.t('profile_content_empty'));
@@ -263,6 +285,11 @@ export function inspectIndexContent(content: string | undefined): IndexInspectio
     const entry = item as Record<string, Object | undefined>;
     const uid = entry['uid'];
     const name = entry['name'];
+    const pinnedAt = entry['pinnedAt'];
+    if (pinnedAt !== undefined && (typeof pinnedAt !== 'number' || !Number.isSafeInteger(pinnedAt) ||
+      pinnedAt < 0 || pinnedAt > 8640000000000000)) {
+      return invalidIndex(I18n.t('profile_index_item_invalid', i + 1));
+    }
     if (typeof uid !== 'string' || uid.length === 0) {
       return invalidIndex(I18n.t('profile_index_item_missing_uid', i + 1));
     }

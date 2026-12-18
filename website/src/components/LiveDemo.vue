@@ -184,7 +184,7 @@ onBeforeUnmount(() => {
               <p class="phone__sub">示例配置</p>
             </div>
             <span class="phone__app">
-              <img src="/brand/box-cat.png" alt="" width="38" height="38" />
+              <img src="/brand/clashh-logo.png" alt="" width="38" height="38" />
             </span>
           </header>
 

@@ -2,9 +2,7 @@
 
 > 版本：v0.2（2026-12，公开源码审计轮）
 
-本文描述**公开源码构建**的架构。历史测试包（versionCode 1000009）使用预编译的 ClashBox core，
-其来源、构建元数据与本仓库公开源码的关系见
-[内核来源与可复现构建证据](../notes/kernel-provenance.md)；两者的行为与字节均不保证一致。
+本文描述公开源码构建的架构，内核源码来源及锁定版本见 [kernel/README.md](../../kernel/README.md)。
 
 ## 1. 总体架构
 
@@ -32,8 +30,7 @@ HarmonyOS NEXT 沙箱**禁止普通应用 fork/exec 自带 ELF 二进制**，
 3. 产出 `libflclash.so`，放入 `proxy_core/libs/arm64-v8a/`；
 4. 通过 ohos-napi 由 Go 动态库直接导出 NAPI 给 ArkTS。
 
-配方与验证结果以 [../build.md](../build.md) 与 `proxy_core/src/flclash/build.sh` 为准。该配方已于
-2026-12-10 在本机完成独立构建（退出码 0），产物与 HAP 打包引用均有记录；详见 build.md 的验证表。
+构建配方以[构建指南](../build.md)与 `proxy_core/src/flclash/build.sh` 为准。
 
 ### NAPI 接口契约
 
@@ -158,35 +155,25 @@ CardStateStore.refreshAllCards
 ClashCard 的 @LocalStorageProp 更新
 ```
 
-- **尺寸**：`supportDimensions: ["1*2", "2*2"]`，默认 `1*2`（1 行 2 列宽条）。官方没有 `"2*1"` 取值，`FormDimension.Dimension_2_1` 自 API 20 废弃。
+- **尺寸**：`supportDimensions: ["1*2"]`，默认 `1*2`（1 行 2 列宽条）。官方没有 `"2*1"` 取值，`FormDimension.Dimension_2_1` 自 API 20 废弃。
 - **必须是动态卡片**：`isDynamic: true`。静态卡片仅支持 UI/布局与 FormLink 跳转，不支持 `onClick`，点击开关会失效。
 - **formId**：`onAddForm` 读 `formInfo.FormParam.IDENTITY_KEY`；`FormExtensionAbility` 10 秒无操作即被回收，所以不持久化 formId 清单，每次动态枚举。
 - **状态判定**：以系统 VPN 网卡（`isOwnVpnActive()`）为准，不用内核 `running` 标志。卡片只接收 primitive 数据，文案由卡片侧 `$r` 资源渲染，以适配深浅色与多语言。
 - **API 26 新接口**：`vpnExtension.createVpnObserver().onAuthorizationResult()` 监听首次 VPN 授权结果；用户拒绝时撤销连接意图并回刷卡片，避免自动恢复逻辑反复重连。
 - **兜底与尺寸变化**：FMS 枚举失败时用 `formProvider.reloadAllForms()`（since 22）触发 `onUpdateForm` 重建；`onSizeChanged` / `onFormLocationChanged`（since 20）响应桌面调整。
-- **卡片内容**：`1*2` 大字 = 当前订阅名称、小字 = 当前连接节点名；`2*2` 顶行大字订阅名 + 同行右侧火箭，下面固定 3 行节点（状态点 + 节点名 + 延迟），底部 `+N` 与「测速」按钮。没有品牌行、更新时间行、刷新按钮。状态只由小火箭表达（未连接无彩色 / 已连接主题色选中态），不再重复显示「已连接/未连接」。节点名沿代理组引用关系解析：连接中优先读内核 `/proxies`（带延迟），未连接时由 `CardNodeView.parseConfigNodeView()` 离线解析当前配置 YAML（`proxies` / `proxy-groups`，按本地保存的 `proxySelected` 或根组首个成员确定当前节点），避免刚导入配置未手动选节点时卡片空白；两条路都失败时才降级到配置保存的上次选择。没有当前配置时特别显示空状态：标题「未选择配置」、小字「点此进入应用添加」，小火箭改走 `router` 进入应用（不发起 VPN 切换），测速按钮置灰；有配置但确实解析不到节点时显示「暂无节点 · 点此进入应用」。
-- **2*2 节点数据**：`CardNodeView.parseNodeView()` 从 `RpcMethod.QueryProxyGroup` 的 `/proxies` 解析当前出口、`root.all` 成员与 `history[last].delay`，展开为固定 3 组扁平字段（`nodeName1..3` / `nodeDelay1..3` / `nodeCurrent1..3`）+ `nodeCount` / `nodeCountText` 放进 `FormBindingData`。卡片 FRS 侧只接收 primitive，不做 `JSON.parse` / `ForEach`。
-  - **不做滑动、不在卡片内切节点**：官方《ArkTS卡片概述》明确卡片内不支持左右滑动控件；节点行若挂切换事件会与整卡 `router` 抢点击，而 `ClickEvent` 没有 `stopPropagation`。切换统一进应用代理页。
-  - **节点过少**：固定 3 行等高，空位用 `—` 占位；多于 3 个用底部 `+N` 提示，保持布局稳定。
-- **卡片测速**：`postCardAction(call, method='testCardDelays')` → `EntryAbility.callee.on` → `CardStateStore.testCardDelays()` 用 `RpcMethod.HealthCheckBatch` 只测屏上 3 个节点（10s 超时），结果由内核写入 `/proxies history` → 前后各一次 `refreshAllCards()` 让延迟列显示数字。`delayBusy` 与 VPN 切换的 `busy` 是两个独立字段，测速期间火箭仍可点。
-- **玻璃材质（现状：降级版，未复验）**：系统侧 `form_config.json` 的 `enableBlurBackground` + `metadata.materialBackground` 对三方应用**不保证生效**（旧文档记为真机未生效，本轮未做真机复验，按“未验证”处理，不得写成已验证生效）；卡片侧只用 `linearGradient` + `border` + 半透明底色做光感，避免退回纯色板。`isEnableMaterial` 由 `onAddForm` / `onUpdateForm` 下发，经 `CardMaterialStore` 落盘跨进程共享。
+- **卡片内容**：仅保留宽条。大字为当前配置名称、小字为当前连接节点名，右侧火箭反映连接状态。连接中由内核查询当前出口，未连接时解析配置 YAML 及已保存选择；递归解析嵌套代理组，无法确认时显示「暂无节点」。无配置时火箭点击进入应用。
+- **刷新**：配置切换或回滚结束后及返回桌面时重新读取真实索引，完整回刷同进程串行，读到过时配置则重新收集。
+- **桌面卡片材质**：系统侧 `form_config.json` 的 `enableBlurBackground` + `metadata.materialBackground` 对三方应用**不保证生效**；卡片侧只用 `linearGradient` + `border` + 半透明底色做光感，避免退回纯色板。`isEnableMaterial` 由 `onAddForm` / `onUpdateForm` 下发，经 `CardMaterialStore` 落盘跨进程共享。
   - 限制：`enableBlurBackground` 自 API 23 起仅旗舰机型生效；`materialBackground` 出自「仅系统应用」文档；`hdsMaterial` / `uiMaterial.systemMaterial` 是系统应用签名专属。
   - 更正：`backgroundBlurStyle` 自 API 9 起**支持** ArkTS 卡片（早期误判为不支持）。
   - 正解：AGC 申请「背板透明卡片」开放能力 + 手动签名重签 Profile → `transparencyEnabled: true` → 卡片根 `Color.Transparent` + `backgroundBlurStyle(BlurStyle.*)` 模糊壁纸 → 文字色取 `formInfo.FormParam.HOST_BG_INVERSE_COLOR_KEY`。约束：非透明区域 ≥ 10%。
-- **点击分区**：`Stack` 兄弟节点直接各挂各的手势 —— 内容根容器（100%×100%）挂 `router` 进应用、火箭（只占自身尺寸）挂 `call` 切 VPN、`2*2` 右下角「测速」同样挂 `call`。`2*2` 用外层 `Stack(BottomEnd)` 放测速、中层 `Stack(TopEnd)` 放火箭、底层放整卡内容，两个小按钮与内容互为兄弟而非父子。**不要**把热区放到内容层下面指望点击穿透：ArkUI 命中测试不会把事件交给下层兄弟，会导致点卡片无反应（华为官方 FAQ 同一结论）。
+- **点击分区**：内容与火箭为 `Stack` 兄弟节点，内容 `router` 进入应用、火箭 `call` 切 VPN，不让全卡热区覆盖火箭。节点切换和测速在 App 内完成。
 - **router 与 singleton**：`launchType: singleton` 下，卡片的 `call` 常把 App 留在后台，再次点 `router` 会走 `EntryAbility.onNewWant` 而非 `onCreate`。两者都要处理；`onNewWant` 置位 `ClashH.openHomeEpoch`，`Index` 用 `@StorageLink + @Watch` 回首页 Tab。
 
-## 9. 验证状态与已知边界
+## 9. 配置、订阅与备份的运行边界
 
-本文描述的是代码层与设计层结构，不代表真机行为：
-
-- 页面、导航、断点与卡片逻辑：代码层/模拟器检查，未做真机全机型验证；
-- 当前 HarmonyOS 构建已获维护者真机验收确认；不代表所有机型与网络。
-- IPv6：未纳入功能范围，是否直连未证实，不得表述为“已支持”；
-- API 26 材质/沉浸光感：代码层/模拟器检查，真机材质未验证；
-- 内核：历史测试包（1000009）为预编译 ClashBox core；公开源码构建是独立构建，验证结果见
-  [../build.md](../build.md) 的“本轮验证结果”。
-
-完整状态见 [验证状态与已知边界](../guide/verification-status.md)。
-
-
+- `ProfileRepository` 统一管理本地配置索引与 YAML；前台 `SubscriptionAutoCheck` 只对已启用且到期的 HTTPS 远程订阅检查，不调度后台常驻任务。检查结果和实际更新时间分开。
+- `ProfileOperationLease` 将连接启动、配置变更与预览、救援恢复和相关内核操作置于共享互斥边界。实际启动在租约内核验当前配置并重新加载，冲突时返回忙而不是并行修改。RPC 使用连接代际隔离旧 socket 回调。
+- 更新写入保留经回读核验的旧正文，失败时尝试恢复；已提交但旧副本清理失败与未确认的救援状态分开，防止误回滚成功更新。恢复失败仍保留可用副本。
+- `BackupService` / `BackupCrypto` 本地导出配置、置顶、选中节点和受支持设置，使用系统 AES-256-GCM 与 PBKDF2-SHA256；解密预览与实际恢复分开，恢复前确认 VPN 离线。合并保留当前配置，替换需要明确确认；不恢复连接意图或流量账本。
+- `DiagnosticSnapshot` 生成固定字段的版本、连接状态和汇总计数报告；复制与分享只采用用户预览后的摘要，不导出原始日志/订阅地址。语言偏好使用系统原生偏好与运行时应用级语言更新，本地化名称按语言自称显示。

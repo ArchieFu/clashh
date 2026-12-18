@@ -14,17 +14,18 @@ import { RequestsPage } from './RequestsPage';
 import { ResourcesPage } from './ResourcesPage';
 import { SettingsPage } from './SettingsPage';
 import { AboutPage } from './AboutPage';
+import { BackupPage } from './BackupPage';
 import { EdgeToEdgeScroll, ScrollInsets } from '../common/EdgeToEdgeScroll';
 import { isWidePhoneBreakpoint } from '../common/breakpoint/BreakPointSystem2D';
 
 // 工具子页路由名：冻结，保证后退栈与深链接兼容。
-type ToolRoute = 'connections' | 'logs' | 'requests' | 'resources' | 'settings' | 'about';
+type ToolRoute = 'connections' | 'logs' | 'requests' | 'resources' | 'settings' | 'about' | 'backup';
 
 // 入口项
 interface MoreItem {
   icon: Resource;
-  title: ResourceStr;
-  desc: ResourceStr;
+  title: Resource;
+  desc: Resource;
   route: ToolRoute;
 }
 
@@ -60,6 +61,7 @@ export struct MorePage {
       title: $r('app.string.tools_group_app'),
       items: [
         { icon: $r('sys.symbol.gearshape_fill'), title: $r('app.string.settings_page_title'), desc: $r('app.string.tools_settings_desc'), route: 'settings' },
+        { icon: $r('sys.symbol.archivebox_fill'), title: $r('app.string.backup_title'), desc: $r('app.string.backup_entry_description'), route: 'backup' },
         { icon: $r('sys.symbol.info_circle_fill'), title: $r('app.string.about_title'), desc: $r('app.string.tools_about_desc'), route: 'about' },
       ]
     }
@@ -148,7 +150,9 @@ export struct MorePage {
     } else if (name === 'resources') {
       ResourcesPage()
     } else if (name === 'settings') {
-      SettingsPage()
+      SettingsPage({ onOpenAbout: () => { this.pathStack.pushPathByName('about', null); } })
+    } else if (name === 'backup') {
+      BackupPage()
     } else if (name === 'about') {
       AboutPage()
     }
@@ -166,6 +170,8 @@ export struct MorePage {
     }
     .padding(14)
     .width('100%')
+    .accessibilityText(item.title)
+    .accessibilityDescription(item.desc)
     .onClick(() => {
       this.pathStack.pushPathByName(item.route, null);
     })

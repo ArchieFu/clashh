@@ -57,6 +57,8 @@ export class ClashClient {
 
   private state: ClashClientState = ClashClientState.Disconnected;
   private connectingPromise: Promise<void> | null = null;
+  /** 连接代际：断开立即失效旧 connect/close/message，晚到回调不得覆盖新连接。 */
+  private connectionEpoch: number = 0;
 
   private constructor() {
   }
@@ -84,55 +86,59 @@ export class ClashClient {
     if (this.connectingPromise) {
       return this.connectingPromise;
     }
-    this.connectingPromise = this.openConnection(context, socketName);
+    const pending = this.openConnection(context, socketName);
+    this.connectingPromise = pending;
     try {
-      await this.connectingPromise;
+      await pending;
     } finally {
-      this.connectingPromise = null;
+      if (this.connectingPromise === pending) this.connectingPromise = null;
     }
   }
 
   private async openConnection(context: common.Context, socketName: string): Promise<void> {
+    const epoch = ++this.connectionEpoch;
+    const openedClient = socket.constructLocalSocketInstance();
+    this.client = openedClient;
     this.setState(ClashClientState.Connecting);
-
     this.socketPath = `${context.filesDir}/${socketName}`;
-    // 新连接从干净缓冲开始：上一连接遗留的半包/大帧片段不能拼进新响应。
     this.frameDecoder.reset();
     try {
-      this.client = socket.constructLocalSocketInstance();
-      await this.client.connect({ address: { address: this.socketPath }, timeout: 3000 });
-      this.client.on('message', (info: socket.LocalSocketMessageInfo) => {
-        this.handleMessage(info);
+      await openedClient.connect({ address: { address: this.socketPath }, timeout: 3000 });
+      // stop 可以在平台 connect 尚未返回时发生；旧连接成功也不允许复活。
+      if (epoch !== this.connectionEpoch || this.client !== openedClient) {
+        throw new Error(I18n.t('rpc_disconnected'));
+      }
+      openedClient.on('message', (info: socket.LocalSocketMessageInfo) => {
+        if (epoch === this.connectionEpoch && this.client === openedClient) this.handleMessage(info);
       });
-      this.client.on('close', () => {
-        this.handleClose();
+      openedClient.on('close', () => {
+        if (epoch === this.connectionEpoch && this.client === openedClient) this.handleClose();
       });
       this.setState(ClashClientState.Connected);
-      console.info('[ClashClient] 已连接: ' + this.socketPath);
+      console.info('[ClashClient] 已连接');
     } catch (e) {
-      const failedClient = this.client;
-      this.client = null;
-      this.frameDecoder.reset();
-      if (failedClient) {
-        failedClient.off('message');
-        failedClient.off('close');
-        try {
-          await failedClient.close();
-        } catch (closeError) {
-          console.warn('[ClashClient] 清理失败连接异常: ' + (closeError as Error).message);
-        }
+      openedClient.off('message');
+      openedClient.off('close');
+      try { await openedClient.close(); } catch (_) { /* 仅关闭本次连接，不干扰下一代。 */ }
+      if (epoch === this.connectionEpoch && this.client === openedClient) {
+        this.client = null;
+        this.frameDecoder.reset();
+        this.rejectPendingRequests(I18n.t('rpc_disconnected'));
+        this.setState(ClashClientState.Disconnected);
       }
-      console.error('[ClashClient] 连接失败: ' + (e as Error).message);
-      this.setState(ClashClientState.Disconnected);
       throw new Error((e as Error).message);
     }
   }
 
-  /** 断开连接 */
+  /** 断开先废弃当前代际，再异步 close；close 晚到不能把下一代状态清成断开。 */
   async disconnect(): Promise<void> {
+    ++this.connectionEpoch;
     const closingClient = this.client;
     this.client = null;
+    this.connectingPromise = null;
     this.frameDecoder.reset();
+    this.rejectPendingRequests(I18n.t('rpc_disconnected'));
+    this.setState(ClashClientState.Disconnected);
     if (closingClient) {
       closingClient.off('message');
       closingClient.off('close');
@@ -142,8 +148,6 @@ export class ClashClient {
         console.warn('[ClashClient] 关闭连接失败: ' + (error as Error).message);
       }
     }
-    this.rejectPendingRequests(I18n.t('rpc_disconnected'));
-    this.setState(ClashClientState.Disconnected);
   }
 
   /**

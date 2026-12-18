@@ -13,7 +13,7 @@ const service = file('service/VpnControlService.ets');
 const stop = service.slice(service.indexOf('  static async stop('), service.indexOf('  private static vpnWant('));
 const stopStepSource = service.slice(service.indexOf('  private static async stopStep('),
   service.indexOf('  private static async settleNetwork('));
-const constants = 'const STOP_STEP_TIMEOUT_MS = 5000;\nconst FORCE_STOP_TIMEOUT_MS = 5000;\n';
+const constants = 'const STOP_STEP_TIMEOUT_MS = 5000;\nconst FORCE_STOP_TIMEOUT_MS = 5000;\nconst hilog = {info:()=>{}};\nconst TAG = \'VpnControlService\';\n';
 const I18n = { t: (name) => name };
 const bindStop = new Function('connectGate', 'VpnSessionStore', 'ClashClient', 'ClashClientState', 'RpcMethod',
   'backgroundKeeper', 'VpnControlService', 'I18n',

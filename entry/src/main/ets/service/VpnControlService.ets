@@ -13,20 +13,10 @@ import { backgroundKeeper } from './BackgroundKeeper';
 import { VpnSessionStore } from './VpnSessionStore';
 import { runVpnStepBeforeDeadline } from './VpnStepDeadline';
 import { isOwnVpnActive } from './VpnNetworkStatus';
-import { awaitWarmUp, isProfileLoaded, resetWarmUp } from './CoreSession';
+import { awaitWarmUp, resetWarmUp } from './CoreSession';
 import { VpnConnectGate, waitForNetworkEvidence } from './VpnPresence';
-
-/** QueryTunnelState 的响应结构，与 ClashVpnAbility 保持一致。 */
-interface TunnelStateResponse {
-  running: boolean;
-  profileId?: string;
-  optionsSig?: string;
-}
-
-/** 与 ClashVpnAbility 中 optionsSignature 保持一致：只有这几个字段会影响配置内容。 */
-function optionsSignature(settings: RuntimeCoreSettings): string {
-  return JSON.stringify([settings.mode ?? '', settings.mixedPort ?? 0, settings.domesticDirect !== false]);
-}
+import { isProfileRestoreInProgress } from './BackupRestoreGate';
+import { tryAcquireProfileLease, releaseProfileLease } from './ProfileOperationLease';
 
 const TAG = 'VpnControlService';
 const VPN_CONSENT_DEADLINE_MS = 30000;
@@ -96,25 +86,41 @@ export class VpnControlService {
     // 卡片 call 事件是在后台拉起 UIAbility，连接流程要跨越数个异步步骤。
     // force=true：这条路径本来就在后台，必须申请长时任务避免流程中途被系统回收；
     // 断开方向不申请，避免与 stop 冲突。
-    await backgroundKeeper.start(context, true);
-    await VpnControlService.start(context);
+    if (isProfileRestoreInProgress()) {
+      throw new Error(I18n.t('backup_requires_offline'));
+    }
+    await VpnControlService.start(context, false, true);
     return true;
   }
 
-  static async start(context: common.UIAbilityContext, automatic: boolean = false): Promise<void> {
+  static async start(context: common.UIAbilityContext, automatic: boolean = false, fromCard: boolean = false): Promise<void> {
     // 释放预热内核与连接不能交叉：先等释放结束（有界），再占用连接门。
     await VpnControlService.awaitReleaseIdle();
+    // 与备份恢复写入门互斥，检查和占用连接门之间不 await。
+    if (isProfileRestoreInProgress()) {
+      throw new Error(I18n.t('backup_requires_offline'));
+    }
+    const client = ClashClient.getInstance();
     if (!connectGate.beginConnect()) {
       throw new Error(I18n.t('vpn_busy'));
     }
-    const client = ClashClient.getInstance();
+    let operationToken: number = 0;
     // 连接耗时拆解：每一步都打一条 [timing]，真机 hilog 里能直接看出瓶颈。
     const t0 = Date.now();
     const lap = (label: string): void => {
       hilog.info(0x0000, TAG, '[timing] %{public}s +%{public}dms', label, Date.now() - t0);
     };
     try {
-      const store: ProfileStoreData = await new ProfileRepository(context).list();
+      // 先等已开始的预热收尾，再获取覆盖快照读取、Load 和 StartClash 的完整租约。
+      await awaitWarmUp();
+      operationToken = tryAcquireProfileLease();
+      if (operationToken === 0) throw new Error(I18n.t('subscription_operation_busy'));
+      const presentation = await new ProfileRepository(context).listForPresentation();
+      const store: ProfileStoreData = presentation.store;
+      // 不将未确认的订阅正文用于真实 VPN 连接（包括桌面卡片和自动恢复）。
+      if (presentation.rescueUids.includes(store.current)) {
+        throw new Error(I18n.t('subscription_rescue_required'));
+      }
       if (store.current.length === 0) {
         throw new Error(I18n.t('vpn_need_profile'));
       }
@@ -128,11 +134,10 @@ export class VpnControlService {
           return;
         }
       }
+      if (fromCard) await backgroundKeeper.start(context, true);
       await session.write({ desired: true, profileId: store.current });
       lap('session');
       cancelCoreRelease();
-      // 首页预热可能正在跑：等它结束再判断，避免两路同时拉扩展/加载配置。
-      await awaitWarmUp();
       lap('warmup');
       if (client.getState() !== ClashClientState.Connected) {
         let extensionTimely: boolean = true;
@@ -161,18 +166,12 @@ export class VpnControlService {
         lap('coreConnect');
       }
       const runtimeSettings: RuntimeCoreSettings = await loadRuntimeSettings(context);
-      // 第二个参数 true：告诉扩展「不要再自己重载，我下面按需 Load」，
-      // 否则预热过的内核会在这里白重载一次配置。
+      // 第二个参数 true：让扩展不在设置变化时重复重载，随后在租约内明确 Load。
       await client.request(RpcMethod.SetOptionState, [JSON.stringify(runtimeSettings), true]);
       lap('setOption');
-      const canSkipLoad = await isProfileLoaded(client, store.current) &&
-        await VpnControlService.isOptionsApplied(client, runtimeSettings);
-      if (canSkipLoad) {
-        lap('loadSkipped');
-      } else {
-        await client.request(RpcMethod.Load, [store.current], 15000);
-        lap('load');
-      }
+      // UID 不是正文版本。真实启动总是加载租约内的当前正文，不能复用仅按 UID 命中的预览。
+      await client.request(RpcMethod.Load, [store.current], 15000);
+      lap('load');
       await client.request(RpcMethod.StartClash, [], 15000);
       lap('startClash');
       // 官方长时任务仅接受 UIAbilityContext；VPN 扩展由系统单独管理。
@@ -181,7 +180,10 @@ export class VpnControlService {
       // 系统网卡出现在 getAllNets 里可能比 StartClash 返回晚几十到几百毫秒。
       // 这里等一小段再返回，让首页与桌面卡片在同一时刻读到「已连接」。
       await VpnControlService.settleNetwork(true, '连接');
+      lap('settled');
     } catch (error) {
+      // 未取得配置租约时没有改运行时、连接意图或网络；不清理另一正在操作的内核。
+      if (operationToken === 0) throw error as Error;
       await client.disconnect();
       await backgroundKeeper.stop(context);
       try {
@@ -191,6 +193,9 @@ export class VpnControlService {
       } catch (stopError) {
         hilog.warn(0x0000, TAG, '启动失败后的清理未完成: %{public}s', (stopError as Error).message);
       }
+      resetWarmUp();
+      // 失败的 StartClash 可能已短暂创建系统网卡；等销毁对齐再让首页结束 loading。
+      await VpnControlService.settleNetwork(false, '连接失败清理');
       if (!automatic) {
         // 手动连接失败时撤销连接意图，避免回到前台后反复自动重连。
         try {
@@ -203,6 +208,7 @@ export class VpnControlService {
       const failure: Error = error as Error;
       throw failure;
     } finally {
+      if (operationToken !== 0) releaseProfileLease(operationToken);
       connectGate.finishConnect();
     }
   }
@@ -216,8 +222,15 @@ export class VpnControlService {
    * 表现为「放着放着 VPN 自己断了」。必须显式判 === false。
    */
   static async releaseWarmCore(context: common.UIAbilityContext, reason: string): Promise<void> {
+    // 更新、预览和救援可能使用内核；释放也持有同一租约，避免交叉销毁。
+    const operationToken = tryAcquireProfileLease();
+    if (operationToken === 0) {
+      VpnControlService.scheduleCoreRelease(context);
+      return;
+    }
     cancelCoreRelease();
     if (!connectGate.beginRelease()) {
+      releaseProfileLease(operationToken);
       // 正在连接，或已有释放流程在跑：连接完成前绝不清理扩展；重复释放直接忽略。
       return;
     }
@@ -244,6 +257,7 @@ export class VpnControlService {
     } finally {
       // 只有真正销毁成功才作废预热状态；释放门在这里幂等收尾。
       connectGate.finishRelease();
+      releaseProfileLease(operationToken);
       if (released) {
         resetWarmUp();
       }
@@ -257,12 +271,17 @@ export class VpnControlService {
     if (!connectGate.beginRelease()) {
       throw new Error(I18n.t('vpn_busy'));
     }
+    const t0 = Date.now();
+    const stopLap = (label: string): void => {
+      hilog.info(0x0000, TAG, '[timing] stop.%{public}s +%{public}dms', label, Date.now() - t0);
+    };
     try {
       const warnings: string[] = [];
       // 断开意图写盘失败不能阻断真正的断开动作；持久化是 best-effort。
       await VpnControlService.stopStep(
         new VpnSessionStore(context).write({ desired: false, profileId: '' }),
         STOP_STEP_TIMEOUT_MS, I18n.t('vpn_step_save_state'), warnings);
+      stopLap('intent');
       const client = ClashClient.getInstance();
       let stopOk = true;
       if (client.getState() === ClashClientState.Connected) {
@@ -271,14 +290,18 @@ export class VpnControlService {
             .then(() => undefined),
           STOP_STEP_TIMEOUT_MS, I18n.t('vpn_step_stop_core'), warnings);
       }
+      stopLap('core');
       const stopFailed = !stopOk;
       await VpnControlService.stopStep(client.disconnect(),
         STOP_STEP_TIMEOUT_MS, I18n.t('vpn_step_disconnect_rpc'), warnings);
+      stopLap('rpc');
       await VpnControlService.stopStep(backgroundKeeper.stop(context),
         STOP_STEP_TIMEOUT_MS, I18n.t('vpn_step_stop_keeper'), warnings);
+      stopLap('keeper');
       // 断开后系统网卡可能还要几十毫秒才消失；等它消失再回刷，避免卡片/首页
       // 在「已断开」之后又闪回一次「已连接」。
       let confirmed = await VpnControlService.settleNetwork(false, '断开');
+      stopLap('settled');
       let forced = false;
       if (stopFailed || !confirmed) {
         // 内核停止失败、超时或系统未确认 teardown 时，直接销毁 VPN 扩展。
@@ -299,6 +322,7 @@ export class VpnControlService {
         // 到期后自动销毁并作废预热状态（见 scheduleCoreRelease）。
         VpnControlService.scheduleCoreRelease(context);
       }
+      stopLap('done');
       return { warnings, confirmed, forced };
     } finally {
       connectGate.finishRelease();
@@ -323,14 +347,11 @@ export class VpnControlService {
    * 内核里应用的运行参数是否已经和本次要用的参数一致。
    * mode / mixed-port / 国内直连只在 Load 时合并进配置，参数变了就必须重载。
    */
-  private static async isOptionsApplied(client: ClashClient,
-    settings: RuntimeCoreSettings): Promise<boolean> {
-    try {
-      const raw = await client.request(RpcMethod.QueryTunnelState, [], 5000);
-      const state = JSON.parse(raw) as TunnelStateResponse;
-      return state.optionsSig === optionsSignature(settings);
-    } catch (error) {
-      return false;
+  /** 恢复已占用互斥门时，只等待已在进行的释放；超时或连接中拒绝救援验证。 */
+  static async waitForProfileRestoreIdle(): Promise<void> {
+    await VpnControlService.awaitReleaseIdle();
+    if (!isProfileRestoreInProgress() || connectGate.isReleasing() || connectGate.isConnecting()) {
+      throw new Error(I18n.t('backup_requires_offline'));
     }
   }
 

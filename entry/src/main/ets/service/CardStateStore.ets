@@ -4,12 +4,11 @@
 // 唯一的数据通道是 FormBindingData。FormExtensionAbility 10 秒无操作即被回收，
 // 因此这里不持有任何实例状态，每次都从 filesDir 与系统 VPN 网卡重新取。
 //
-// 2*2 卡片要显示节点列表与延迟，但卡片侧不 import 应用模块、也不建议在卡片里跑
-// JSON.parse / ForEach，因此把节点列表展开成固定的 3 组扁平字段传给卡片。
+// 宽条卡片仅需当前配置及节点名称与连接状态。
 
 import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
-import { formBindingData, formInfo, formProvider } from '@kit.FormKit';
+import { formBindingData, formProvider } from '@kit.FormKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ClashClient, ClashClientState, RpcMethod } from 'proxy_core';
 import { ProfileRepository, ProfileStoreData } from './ProfileRepository';
@@ -17,20 +16,27 @@ import { isOwnVpnActive } from './VpnNetworkStatus';
 import { CardInverseColorStore } from './CardInverseColorStore';
 import { VpnSessionStore } from './VpnSessionStore';
 import { resolveCardVpnFlags } from './VpnPresence';
-import { CardNode, NodeView, parseConfigNodeView, parseNodeView } from './CardNodeView';
+import { NodeView, parseConfigNodeView, parseNodeView } from './CardNodeView';
 
 const TAG = 'CardStateStore';
 
-/** 2*2 卡片固定显示的节点行数。卡片不支持滚动，行数固定也让节点少时布局稳定。 */
-export const CARD_NODE_LIMIT = 3;
-/** 卡片测速只测屏上 3 个节点，超时后读 history 兜底。 */
-const CARD_DELAY_TEST_TIMEOUT_MS = 10000;
+// 全量卡片刷新在进程内串行执行；慢 RPC 不会让较早配置覆盖后发配置。
+// 不持有配置操作租约，也不参与 VPN 启停队列。
+let cardRefreshTail: Promise<void> = Promise.resolve();
+
+function enqueueCardRefresh(operation: () => Promise<void>): Promise<void> {
+  const result = cardRefreshTail.then(operation);
+  cardRefreshTail = result.then((): void => {}, (): void => {});
+  return result;
+}
+
+
+const CARD_NODE_LIMIT = 1;
 /** 离线解析配置节点的大小上限：卡片提供方只有 10 秒生命周期，超大配置宁可退回上次选择。 */
 const MAX_OFFLINE_CONFIG_BYTES = 2 * 1024 * 1024;
 
 /** 官方 supportDimensions 取值。用户口径的「2*1 宽条」实际对应 '1*2'（1 行 2 列）。 */
 export const CARD_DIMENSION_1_2 = '1*2';
-export const CARD_DIMENSION_2_2 = '2*2';
 
 export interface CardSnapshot {
   formId: string;
@@ -44,8 +50,6 @@ export interface CardSnapshot {
   reconnecting: boolean;
   /** VPN 切换中（火箭按钮防连点） */
   busy: boolean;
-  /** 延迟测速中（2*2 测速按钮反馈，与 busy 互不干扰） */
-  delayBusy: boolean;
   /** 是否存在当前配置；false 时卡片显示「未选择配置」空状态 */
   hasProfile: boolean;
   /** 大字：当前订阅名称 */
@@ -55,75 +59,52 @@ export interface CardSnapshot {
   /** 系统按壁纸下发的反色字体颜色（透明卡片文字可读性靠它） */
   textColor: string;
   updatedAt: string;
-  /** 2*2：节点总数（底部展示，让用户知道还有更多） */
-  nodeCount: number;
-  /** 2*2：固定 3 行节点，不足时空字符串占位 */
-  nodes: CardNode[];
 }
 
 export function dimensionFromValue(value: number | undefined): string {
-  return value === formInfo.FormDimension.Dimension_2_2 ? CARD_DIMENSION_2_2 : CARD_DIMENSION_1_2;
+  // 旧规格实例如仍被系统缓存，统一使用宽条内容；新增卡片仅支持宽条。
+  return CARD_DIMENSION_1_2;
 }
 
 /** onAddForm 必须同步返回，先给一版占位数据，真实状态由异步推送补齐。 */
 export function initialSnapshot(formId: string, dimension: string, textColor: string): CardSnapshot {
   return {
     formId,
-    dimension,
+    dimension: CARD_DIMENSION_1_2,
     connected: false,
     // 首帧还没有任何证据：显示「状态核对中」，不假装「切换中」或「已断开」。
     checking: true,
     dropped: false,
     reconnecting: false,
     busy: false,
-    delayBusy: false,
     // 首帧尚未核对配置，先按「有配置」显示占位名，避免闪一下「未选择配置」。
     hasProfile: true,
     profileName: '--',
     nodeName: '--',
     textColor: textColor,
-    updatedAt: '--:--',
-    nodeCount: 0,
-    nodes: []
+    updatedAt: '--:--'
   };
 }
 
 export function buildBindingData(snapshot: CardSnapshot): formBindingData.FormBindingData {
-  const nodes = snapshot.nodes;
-  const nameOf = (index: number): string => index < nodes.length ? nodes[index].name : '';
-  const delayOf = (index: number): number => index < nodes.length ? nodes[index].delay : -1;
-  const currentOf = (index: number): boolean => index < nodes.length && nodes[index].current;
   return formBindingData.createFormBindingData({
     'formId': snapshot.formId,
-    'dimension': snapshot.dimension,
+    'dimension': CARD_DIMENSION_1_2,
     'connected': snapshot.connected,
     'checking': snapshot.checking,
     'dropped': snapshot.dropped,
     'reconnecting': snapshot.reconnecting,
     'busy': snapshot.busy,
-    'delayBusy': snapshot.delayBusy,
     'hasProfile': snapshot.hasProfile,
     'profileName': snapshot.profileName,
     'nodeName': snapshot.nodeName,
     'textColor': snapshot.textColor,
-    'updatedAt': snapshot.updatedAt,
-    'nodeCount': snapshot.nodeCount,
-    // 纯符号，无需多语言：卡片底部显示「还有 N 个节点」
-    'nodeCountText': snapshot.nodeCount > CARD_NODE_LIMIT
-      ? `+${snapshot.nodeCount - CARD_NODE_LIMIT}` : '',
-    'nodeName1': nameOf(0),
-    'nodeDelay1': delayOf(0),
-    'nodeCurrent1': currentOf(0),
-    'nodeName2': nameOf(1),
-    'nodeDelay2': delayOf(1),
-    'nodeCurrent2': currentOf(1),
-    'nodeName3': nameOf(2),
-    'nodeDelay3': delayOf(2),
-    'nodeCurrent3': currentOf(2)
+    'updatedAt': snapshot.updatedAt
   });
 }
 
 interface CardBaseState {
+  profileUid: string;
   connected: boolean;
   /** 系统查询失败：卡片显示「状态核对中」，而不是猜一个确定态。 */
   checking: boolean;
@@ -133,8 +114,6 @@ interface CardBaseState {
   nodeName: string;
   textColor: string;
   updatedAt: string;
-  nodeCount: number;
-  nodes: CardNode[];
 }
 
 /** 读取配置 YAML 原文；不存在、空文件或超过大小上限时返回空串。 */
@@ -164,7 +143,7 @@ async function queryNodeView(
       }
       const raw = await client.request(RpcMethod.QueryProxyGroup, [], 2000);
       const view = parseNodeView(raw, CARD_NODE_LIMIT);
-      if (view.nodes.length > 0) {
+      if (view.nodes.length > 0 || view.current !== '--') {
         return view;
       }
     } catch (error) {
@@ -178,7 +157,7 @@ async function queryNodeView(
       const content = await readProfileContent(context, profile.uid);
       if (content.length > 0) {
         const view = parseConfigNodeView(content, selected, CARD_NODE_LIMIT);
-        if (view.nodes.length > 0) {
+        if (view.nodes.length > 0 || view.current !== '--') {
           return view;
         }
       }
@@ -186,47 +165,8 @@ async function queryNodeView(
       hilog.warn(0x0000, TAG, '离线解析配置节点失败: %{public}s', (error as Error).message);
     }
   }
-  const selectedNames = Object.values(selected).filter((name: string) => name.length > 0);
-  const nodes: CardNode[] = selectedNames.slice(0, CARD_NODE_LIMIT)
-    .map((name: string, index: number): CardNode => ({
-      name, delay: -1, current: index === 0
-    }));
-  return { current: nodes.length > 0 ? nodes[0].name : '--', nodes, total: selectedNames.length };
-}
-
-/** 卡片「测速」按钮用：取回当前展示的节点名，只测这几个，避免全组测速耗时过长。 */
-export async function queryCardDelayNames(context: common.Context): Promise<string[]> {
-  try {
-    const client = ClashClient.getInstance();
-    if (client.getState() !== ClashClientState.Connected) {
-      await client.connect(context);
-    }
-    const raw = await client.request(RpcMethod.QueryProxyGroup, [], 2000);
-    return parseNodeView(raw, CARD_NODE_LIMIT).nodes.map((node: CardNode): string => node.name);
-  } catch (error) {
-    hilog.warn(0x0000, TAG, '取测速节点失败: %{public}s', (error as Error).message);
-    return [];
-  }
-}
-
-/**
- * 卡片测速：只测当前展示的 3 个节点，结果由内核写入 /proxies 的 history。
- * 这里不缓存返回值，调用方在 finally 里 refreshAllCards 重新查一次即可看到数字。
- * 超时刻意收在 10s：卡片是轻量控件，不能像代理页那样等一整组几十秒。
- */
-export async function testCardDelays(context: common.Context): Promise<void> {
-  const names = await queryCardDelayNames(context);
-  if (names.length === 0) {
-    hilog.warn(0x0000, TAG, '没有可测速的卡片节点');
-    return;
-  }
-  try {
-    await ClashClient.getInstance().request(
-      RpcMethod.HealthCheckBatch, [JSON.stringify(names)], CARD_DELAY_TEST_TIMEOUT_MS);
-  } catch (error) {
-    // 超时也可能已经测出部分结果，不抛出，交给回刷读 history。
-    hilog.warn(0x0000, TAG, '卡片测速未完成: %{public}s', (error as Error).message);
-  }
+  // 单凭保存的组选择无法区分节点与嵌套代理组；不把未核实的名称填入节点列表。
+  return { current: '--', nodes: [], total: 0 };
 }
 
 async function collectBase(context: common.Context): Promise<CardBaseState> {
@@ -254,6 +194,7 @@ async function collectBase(context: common.Context): Promise<CardBaseState> {
     profileName = profile?.name ?? '--';
   } catch (error) {
     hilog.warn(0x0000, TAG, '读取当前配置失败: %{public}s', (error as Error).message);
+    throw error as Error;
   }
   const view: NodeView = hasProfile
     ? await queryNodeView(context, connected, store)
@@ -262,6 +203,7 @@ async function collectBase(context: common.Context): Promise<CardBaseState> {
   const now = new Date();
   const updatedAt = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
   return {
+    profileUid: store.current,
     connected,
     checking,
     dropped,
@@ -269,72 +211,85 @@ async function collectBase(context: common.Context): Promise<CardBaseState> {
     profileName,
     nodeName: view.current,
     textColor,
-    updatedAt,
-    nodeCount: view.total,
-    nodes: view.nodes
+    updatedAt
   };
 }
 
 /** 同步生成快照（不含 IO），供遍历多张卡片时复用一次查询结果。 */
 function snapshotOf(
   base: CardBaseState, formId: string, dimension: string, busy: boolean,
-  delayBusy: boolean, reconnecting: boolean
+  reconnecting: boolean
 ): CardSnapshot {
   return {
     formId,
-    dimension,
+    dimension: CARD_DIMENSION_1_2,
     connected: base.connected,
     checking: base.checking,
     dropped: base.dropped,
     reconnecting,
     busy,
-    delayBusy,
     hasProfile: base.hasProfile,
     profileName: base.profileName,
     nodeName: base.nodeName,
     textColor: base.textColor,
-    updatedAt: base.updatedAt,
-    nodeCount: base.nodeCount,
-    nodes: base.nodes
+    updatedAt: base.updatedAt
   };
+}
+
+/** 跨进程读索引：避免从旧配置开始的慢查询在切换完成后仍推送旧名称。
+ * 选择快速变动时重新收集；持续变化就不发布过期数据，等待下一次刷新。
+ */
+async function currentCardBase(context: common.Context): Promise<CardBaseState> {
+  const repository = new ProfileRepository(context);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const base = await collectBase(context);
+    const latest = await repository.list();
+    const profile = latest.profiles.find(item => item.uid === latest.current);
+    if (latest.current === base.profileUid && (profile?.name ?? '--') === base.profileName &&
+      (profile !== undefined) === base.hasProfile) {
+      return base;
+    }
+  }
+  throw new Error('card_profile_changed_during_refresh');
 }
 
 /** 刷新单张卡片。FormExtensionAbility 的 onAddForm / onSizeChanged 走这里。 */
 export async function pushToForm(
   context: common.Context, formId: string, dimension: string, busy: boolean
 ): Promise<void> {
-  const base = await collectBase(context);
-  if (base.checking) {
-    hilog.warn(0x0000, TAG, '系统 VPN 查询失败，卡片显示「状态核对中」');
-  }
-  await formProvider.updateForm(formId,
-    buildBindingData(snapshotOf(base, formId, dimension, busy, false, false)));
+  return enqueueCardRefresh(async (): Promise<void> => {
+    const base = await currentCardBase(context);
+    if (base.checking) {
+      hilog.warn(0x0000, TAG, '系统 VPN 查询失败，卡片显示「状态核对中」');
+    }
+    await formProvider.updateForm(formId,
+      buildBindingData(snapshotOf(base, formId, dimension, busy, false)));
+  });
 }
 
-/**
- * 遍历本应用所有已添加卡片并逐个回刷。
- * 使用 API 20 的 getPublishedRunningFormInfos，无需自己持久化 formId 清单，
- * 也避开了 FormExtensionAbility 被回收后实例字段丢失的问题。
- */
+/** 遍历本应用所有已添加卡片并逐个回刷，保持各自尺寸。 */
 export async function refreshAllForms(
-  context: common.Context, busy: boolean = false, delayBusy: boolean = false,
+  context: common.Context, busy: boolean = false,
   reconnecting: boolean = false
 ): Promise<void> {
-  const forms = await formProvider.getPublishedRunningFormInfos();
-  const base = await collectBase(context);
-  if (base.checking) {
-    hilog.warn(0x0000, TAG, '系统 VPN 查询失败，卡片显示「状态核对中」');
-  }
-  for (const info of forms) {
-    const dimension = dimensionFromValue(info.dimension);
-    try {
-      await formProvider.updateForm(info.formId,
-        buildBindingData(snapshotOf(base, info.formId, dimension, busy, delayBusy, reconnecting)));
-    } catch (error) {
-      hilog.warn(0x0000, TAG, '刷新卡片 %{public}s 失败: %{public}s',
-        info.formId, (error as Error).message);
+  return enqueueCardRefresh(async (): Promise<void> => {
+    const forms = await formProvider.getPublishedRunningFormInfos();
+    if (forms.length === 0) return;
+    const base = await currentCardBase(context);
+    if (base.checking) {
+      hilog.warn(0x0000, TAG, '系统 VPN 查询失败，卡片显示「状态核对中」');
     }
-  }
+    for (const info of forms) {
+      const dimension = dimensionFromValue(info.dimension);
+      try {
+        await formProvider.updateForm(info.formId,
+          buildBindingData(snapshotOf(base, info.formId, dimension, busy, reconnecting)));
+      } catch (error) {
+        hilog.warn(0x0000, TAG, '刷新卡片 %{public}s 失败: %{public}s',
+          info.formId, (error as Error).message);
+      }
+    }
+  });
 }
 
 /**
@@ -411,11 +366,11 @@ export async function pushReconnectingToForms(context: common.Context): Promise<
  * onUpdateForm 重建数据；这是 UIAbility 才允许调用的批量重载接口。
  */
 export async function refreshAllCards(
-  context: common.UIAbilityContext, busy: boolean = false, delayBusy: boolean = false,
+  context: common.UIAbilityContext, busy: boolean = false,
   reconnecting: boolean = false
 ): Promise<void> {
   try {
-    await refreshAllForms(context, busy, delayBusy, reconnecting);
+    await refreshAllForms(context, busy, reconnecting);
   } catch (error) {
     hilog.warn(0x0000, TAG, '枚举卡片失败，改用批量重载: %{public}s', (error as Error).message);
     try {

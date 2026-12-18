@@ -18,6 +18,8 @@ struct TrafficCard {
 export struct TrafficPage {
   private destinationTitle: NavigationTitleOptions = immersiveDestinationTitle();
   private vm: TrafficViewModel = new TrafficViewModel();
+  @StorageLink('ClashH.appForeground') @Watch('syncVisibility') appForeground: boolean = true;
+  private pageShown: boolean = false;
   @State state: TrafficPageState = {
     connected: false, sessionId: '',
     up: 0, down: 0, sessionUp: 0, sessionDown: 0,
@@ -34,12 +36,23 @@ export struct TrafficPage {
     this.vm.onStateChange = (s: TrafficPageState) => {
       this.state = s;
     };
-    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    this.vm.start(context);
+  }
+
+  private setPageShown(shown: boolean): void {
+    this.pageShown = shown;
+    this.syncVisibility();
+  }
+
+  syncVisibility(): void {
+    if (this.pageShown && this.appForeground) {
+      this.vm.start(this.getUIContext().getHostContext() as common.UIAbilityContext);
+    } else {
+      this.vm.stop();
+    }
   }
 
   aboutToDisappear(): void {
-    this.vm.stop();
+    this.setPageShown(false);
   }
 
   formatBytes(b: number): string {
@@ -90,6 +103,8 @@ export struct TrafficPage {
         }.width('100%').layoutWeight(1).scrollBar(BarState.Off)
       }
     }
+    .onShown(() => this.setPageShown(true))
+    .onHidden(() => this.setPageShown(false))
     .title($r('app.string.traffic_page_title'), this.destinationTitle)
     .hideBackButton(false)
     .width('100%').height('100%').backgroundColor($r('app.color.background'))

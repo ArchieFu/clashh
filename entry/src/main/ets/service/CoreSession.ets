@@ -2,6 +2,8 @@ import { common, Want } from '@kit.AbilityKit';
 import { vpnExtension } from '@kit.NetworkKit';
 import { ClashClient, ClashClientState, I18n, RpcMethod } from 'proxy_core';
 import { loadRuntimeSettings } from './RuntimeSettings';
+import { isProfileRestoreInProgress } from './BackupRestoreGate';
+import { tryAcquireProfileLease, releaseProfileLease, ownsProfileLease } from './ProfileOperationLease';
 
 /** QueryTunnelState 的响应结构，与 ClashVpnAbility 保持一致。 */
 interface TunnelState {
@@ -19,17 +21,30 @@ interface TunnelState {
  * 配置内容变了（切换/更新订阅）时由调用方传 forceReload。
  */
 export async function ensureCoreProfile(context: common.UIAbilityContext, profileUid: string,
-  forceReload: boolean = false): Promise<ClashClient> {
-  if (profileUid.length === 0) {
-    throw new Error(I18n.t('vpn_need_profile'));
+  forceReload: boolean = false, validatingRescue: boolean = false, leaseToken: number = 0): Promise<ClashClient> {
+  // 恢复仅在持有恢复租约时验证预览内核；普通预览也与真实连接及更新互斥。
+  if (isProfileRestoreInProgress() !== validatingRescue) {
+    throw new Error(I18n.t('backup_requires_offline'));
   }
-  const client = ClashClient.getInstance();
-  await ensurePreviewConnected(client, context);
-  if (!forceReload && await isProfileLoaded(client, profileUid)) {
+  const ownedHere = !validatingRescue && leaseToken === 0 ? tryAcquireProfileLease() : 0;
+  const token = leaseToken !== 0 ? leaseToken : ownedHere;
+  if (!validatingRescue && !ownsProfileLease(token)) {
+    throw new Error(I18n.t('subscription_operation_busy'));
+  }
+  try {
+    if (profileUid.length === 0) throw new Error(I18n.t('vpn_need_profile'));
+    const client = ClashClient.getInstance();
+    await ensurePreviewConnected(client, context);
+    if (isProfileRestoreInProgress() !== validatingRescue ||
+      (!validatingRescue && !ownsProfileLease(token))) {
+      throw new Error(I18n.t('subscription_operation_busy'));
+    }
+    if (!forceReload && await isProfileLoaded(client, profileUid)) return client;
+    await client.request(RpcMethod.Load, [profileUid], 30000);
     return client;
+  } finally {
+    if (ownedHere !== 0) releaseProfileLease(ownedHere);
   }
-  await client.request(RpcMethod.Load, [profileUid], 30000);
-  return client;
 }
 
 /** 查询内核当前已应用的配置。查询失败时按“未加载”处理，让调用方照常 Load。 */
@@ -119,12 +134,14 @@ export function resetWarmUp(): void {
 }
 
 export function warmUpCore(context: common.UIAbilityContext, profileUid: string): void {
-  if (warmUpPromise !== null || profileUid.length === 0) {
+  if (isProfileRestoreInProgress() || warmUpPromise !== null || profileUid.length === 0) {
     return;
   }
-  const client = ClashClient.getInstance();
+  const token = tryAcquireProfileLease();
+  if (token === 0) return;
   warmUpPromise = (async (): Promise<void> => {
     try {
+      const client = ClashClient.getInstance();
       await ensurePreviewConnected(client, context);
       const settings = await loadRuntimeSettings(context);
       // 预热阶段就带上运行参数，连接时参数没变才能跳过 Load。
@@ -135,6 +152,8 @@ export function warmUpCore(context: common.UIAbilityContext, profileUid: string)
     } catch (error) {
       // 预热失败不影响后续连接：连接流程发现未连上会自己重来一次。
       console.warn('[CoreSession] 内核预热失败: ' + (error as Error).message);
+    } finally {
+      releaseProfileLease(token);
     }
   })();
 }

@@ -10,6 +10,7 @@ import { I18n, ClashClient, ConnectionInfo, RpcMethod, ProxyGroup, Proxy, isProx
 import { common } from '@kit.AbilityKit';
 import { ProfileRepository, ProfileStoreData } from '../service/ProfileRepository';
 import { ensureCoreProfile } from '../service/CoreSession';
+import { waitForPreviewReadLease, releaseProfileLease } from '../service/ProfileOperationLease';
 import { saveRuntimeMode } from '../service/RuntimeSettings';
 
 /** /proxies 响应结构 */
@@ -75,7 +76,7 @@ export interface DelayStateInput {
   /** 内核 history 最后一条的延迟（毫秒，-1 表示超时）。 */
   historyDelay?: number;
   /** 内核 history 最后一条的时间戳（毫秒）。 */
-  historyTime?: number;
+  historyTime?: number | string;
   /** 当前时间（毫秒）。 */
   now: number;
 }
@@ -201,18 +202,27 @@ function readBatchItem(item: DelayResponse): number {
 
 /**
  * 延迟展示状态归并。
- * 优先级与首页 HomeProxySection 保持一致：测速中 > 本地测速结果 > 内核 history。
+ * 优先级与首页 HomeProxySection 保持一致：测速中 > 最近一次可确认时间的测速结果。
  * 本地结果超过新鲜期时 state=stale（旧值仍显示，但不能伪装成新结果）。
  */
+/** Go mihomo 的 time.Time 经 JSON 序列化为 RFC3339 字符串，旧内核也可能返回毫秒。 */
+export function historyTimestamp(value: number | string | undefined): number {
+  const at = typeof value === 'string' ? Date.parse(value) : (value ?? 0);
+  return Number.isFinite(at) && at > 0 ? at : 0;
+}
+
 export function resolveDelayDisplay(input: DelayStateInput): DelayDisplay {
   if (input.testing) {
     return { state: 'testing', value: -1 };
   }
-  if (typeof input.localDelay === 'number') {
+  const historyAt = historyTimestamp(input.historyTime);
+  const localAt = typeof input.localAt === 'number' ? input.localAt : input.now;
+  // 卡片或其他页面也可以测速；内核有更晚的历史结果时，不应让旧本地值遮住它。
+  const preferHistory = typeof input.historyDelay === 'number' && historyAt > localAt;
+  if (typeof input.localDelay === 'number' && !preferHistory) {
     const local = input.localDelay;
     if (local > 0) {
-      const at = typeof input.localAt === 'number' ? input.localAt : input.now;
-      const stale = input.now - at > DELAY_STALE_AFTER_MS;
+      const stale = input.now - localAt > DELAY_STALE_AFTER_MS;
       return { state: stale ? 'stale' : 'fresh', value: local };
     }
     return { state: 'timeout', value: local };
@@ -220,8 +230,7 @@ export function resolveDelayDisplay(input: DelayStateInput): DelayDisplay {
   if (typeof input.historyDelay === 'number') {
     const history = input.historyDelay;
     if (history > 0) {
-      const at = typeof input.historyTime === 'number' ? input.historyTime : 0;
-      const stale = at <= 0 || input.now - at > DELAY_STALE_AFTER_MS;
+      const stale = historyAt <= 0 || input.now - historyAt > DELAY_STALE_AFTER_MS;
       return { state: stale ? 'stale' : 'fresh', value: history };
     }
     return { state: 'timeout', value: history };
@@ -622,8 +631,15 @@ export class ProxyViewModel {
     this.client = ClashClient.getInstance();
   }
 
+  /** 退出当前页面时作废等候中的列表刷新，不让后台旧请求重新预热已释放的内核。 */
+  cancelRefresh(): void {
+    ++this.refreshEpoch;
+    this.loading = false;
+    this.waitingForCore = false;
+  }
+
   /** 刷新代理列表；silent=true 时已有旧数据，不进 loading，后台静默更新。 */
-  async refresh(context: common.UIAbilityContext, silent: boolean = false): Promise<void> {
+  async refresh(context: common.UIAbilityContext, silent: boolean = false, allowRetry: boolean = true): Promise<void> {
     const epoch = ++this.refreshEpoch;
     this.context = context;
     this.loading = !silent && this.groups.length === 0;
@@ -637,7 +653,13 @@ export class ProxyViewModel {
         this.notify();
       }
     }, GROUP_LOADING_DISPLAY_MS);
+    let lease = 0;
     try {
+      // 预热或后台内核清理合法占用共享租约时等待，不能将 busy 当成列表加载失败。
+      // 等待发生在仓库队列之外，且配置索引在获得租约后重新读取。
+      lease = await waitForPreviewReadLease((): boolean => epoch === this.refreshEpoch);
+      if (epoch !== this.refreshEpoch) return;
+      if (lease === 0) throw new Error(I18n.t('subscription_operation_busy'));
       const repository = new ProfileRepository(context);
       const store: ProfileStoreData = await repository.list();
       if (epoch !== this.refreshEpoch) {
@@ -661,7 +683,10 @@ export class ProxyViewModel {
       if (!this.hasProfile) {
         return;
       }
-      const client = await ensureCoreProfile(context, store.current);
+      const client = await ensureCoreProfile(context, store.current, false, false, lease);
+      // 加载已完成，立即归还操作租约，不把后续只读 RPC 积压给连接/配置写入。
+      releaseProfileLease(lease);
+      lease = 0;
       if (epoch !== this.refreshEpoch) {
         return;
       }
@@ -671,11 +696,27 @@ export class ProxyViewModel {
       }
     } catch (e) {
       if (epoch === this.refreshEpoch) {
-        this.error = (e as Error).message;
-        console.error('[ProxyViewModel] 刷新失败:', this.error);
-        // 已确认是同一配置时保留已加载的代理组。
+        const message = (e as Error).message;
+        if (allowRetry && this.retryablePreviewError(message)) {
+          if (lease !== 0) {
+            releaseProfileLease(lease);
+            lease = 0;
+          }
+          clearTimeout(loadingTimer);
+          // 短暂 Socket/预览状态转换后，只重试一次只读刷新；不重启真实 VPN 或循环重试。
+          this.waitingForCore = this.groups.length === 0;
+          this.loading = false;
+          this.notify();
+          await new Promise<void>((resolve: () => void) => setTimeout(resolve, 350));
+          if (epoch === this.refreshEpoch) await this.refresh(context, silent, false);
+        } else {
+          this.error = message;
+          console.error('[ProxyViewModel] 刷新失败:', this.error);
+          // 已确认是同一配置时保留已加载的代理组。
+        }
       }
     } finally {
+      if (lease !== 0) releaseProfileLease(lease);
       clearTimeout(loadingTimer);
       if (epoch === this.refreshEpoch) {
         this.loading = false;
@@ -683,6 +724,15 @@ export class ProxyViewModel {
         this.notify();
       }
     }
+  }
+
+  private retryablePreviewError(message: string): boolean {
+    return message === I18n.t('rpc_disconnected') ||
+      message === I18n.t('rpc_not_connected') ||
+      message === I18n.t('rpc_connection_closed') ||
+      message === I18n.t('core_preview_timeout') ||
+      message === I18n.t('core_service_not_ready') ||
+      message === I18n.t('rpc_request_timeout', RpcMethod[RpcMethod.QueryProxyGroup]);
   }
 
   /** 切换 mihomo 运行模式。 */
@@ -837,13 +887,13 @@ export class ProxyViewModel {
   }
 
   /**
-   * 页面展示用的延迟：本地新结果 > 本地旧结果 > 内核 history；
+   * 页面展示用的延迟：本地测速与内核 history 按最新可确认时间归并；
    * state=stale 表示数值是旧结果（超过 DELAY_STALE_AFTER_MS），不能显示成新测速值。
    */
   delayDisplay(name: string, now: number): DelayDisplay {
     const proxy = this.proxies[name];
     let historyDelay: number | undefined = undefined;
-    let historyTime: number | undefined = undefined;
+    let historyTime: number | string | undefined = undefined;
     if (proxy !== undefined && proxy.history !== undefined && proxy.history.length > 0) {
       const last = proxy.history[proxy.history.length - 1];
       historyDelay = last.delay;

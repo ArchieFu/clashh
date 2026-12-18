@@ -3,7 +3,6 @@ export const DOCS = {
   guide: `${REPO_URL}/blob/main/docs/guide/user-guide.md`,
   build: `${REPO_URL}/blob/main/docs/build.md`,
   architecture: `${REPO_URL}/blob/main/docs/architecture/overview.md`,
-  verification: `${REPO_URL}/blob/main/docs/guide/verification-status.md`,
   protocol: `${REPO_URL}/blob/main/docs/api/protocol.md`,
   release: `${REPO_URL}/blob/main/docs/release-notes/v0.2.0-build-1000009.md`,
   license: `${REPO_URL}/blob/main/LICENSE`,

@@ -7,7 +7,7 @@ const file = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8'
 test('HarmonyOS requires process protection before any forwarding listener can start', () => {
   const src = file('entry/src/main/ets/entryability/ClashVpnAbility.ets');
   const start = src.slice(src.indexOf('private async startCore('), src.indexOf('private async waitForNativeTunnel('));
-  assert.match(start, /await this\.protectProcess\(\);\s*\} catch \(_\) \{\s*throw new Error\(I18n\.t\('vpn_process_protect_failed'\)\)/);
+  assert.match(start, /await this\.protectProcess\(\);[\s\S]*vpn_process_protect_timeout[\s\S]*throw new Error\(I18n\.t\('vpn_process_protect_failed'\)\)/);
   assert.ok(start.indexOf('await this.protectProcess()') < start.indexOf('startListener()'));
   assert.ok(start.indexOf('startListener()') < start.indexOf('startTun(tunFd)'));
   assert.ok(start.indexOf('await this.waitForNativeTunnel()') < start.indexOf('this.running = true'));
@@ -18,7 +18,7 @@ test('HarmonyOS requires process protection before any forwarding listener can s
   assert.match(src, /completeSocketProtection\(id, confirmed\)/);
 
   const service = file('proxy_core/src/main/ets/core/ClashVpnService.ets');
-  assert.match(service, /await this\.vpnConnection\.protectProcessNet\(\)/);
+  assert.match(service, /current\.protectProcessNet\(\)/);
 });
 
 test('native startup stays synchronous while outbound protection uses a threadsafe bridge', () => {

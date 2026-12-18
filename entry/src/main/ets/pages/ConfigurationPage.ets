@@ -4,19 +4,37 @@ import { showClashToast, showClashDialog } from '../common/ClashPopup';
 
 import { immersiveDestinationTitle, immersiveRootTitle, observeDestinationVisibility, ROOT_TITLE_HEIGHT } from '../common/ImmersiveDestinationTitle';
 import { ClashClient, I18n, Profile, ProfileType } from 'proxy_core';
-import { SymbolGlyphModifier } from '@kit.ArkUI';
-import { BusinessError } from '@kit.BasicServicesKit';
+import { SymbolGlyphModifier, uiMaterial } from '@kit.ArkUI';
+import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import { scanBarcode, scanCore } from '@kit.ScanKit';
 import { picker } from '@kit.CoreFileKit';
 import { abilityAccessCtrl, common } from '@kit.AbilityKit';
-import { ProfileRepository, ProfileStoreData } from '../service/ProfileRepository';
+import { ProfileRepository, ProfileStoreData, ProfilePresentationData } from '../service/ProfileRepository';
 import { VpnControlService, VpnStopResult } from '../service/VpnControlService';
 import { inspectSubscriptionUrl, isHttpSubscription, normalizeProfileInput, shouldRestoreCurrentProfile } from '../service/ProfileInput';
 import { isShareLinkPayload, ShareLinkConvertError } from '../service/ShareLinkParser';
+import { isProfileRestoreInProgress } from '../service/BackupRestoreGate';
+import { canAutomaticallyCheck, subscriptionRowKey, sortProfilesForPresentation } from '../service/SubscriptionPresentation';
 import { ensureCoreProfile } from '../service/CoreSession';
+import { refreshAllCards } from '../service/CardStateStore';
+import { tryAcquireProfileLease, releaseProfileLease } from '../service/ProfileOperationLease';
 import { EdgeToEdgeScroll, ScrollInsets } from '../common/EdgeToEdgeScroll';
 import { isWidePhoneBreakpoint } from '../common/breakpoint/BreakPointSystem2D';
 
+
+// 编辑、更新与置顶采用 API 26 原生交互材质；删除保留明确红色，不以半透明冲淡风险。
+function profileSwipeMaterial(danger: boolean): SystemUiMaterial | undefined {
+  if (danger) return undefined;
+  if (deviceInfo.sdkApiVersion >= 26 && deviceInfo.apiAvailable('26.0.0')) {
+    try {
+      if (uiMaterial.isImmersiveMaterialSupported()) {
+        return new uiMaterial.ImmersiveMaterial({ style: uiMaterial.ImmersiveStyle.ULTRA_THIN,
+          interactive: true, lightEffect: {} });
+      }
+    } catch (_) { /* 无材质能力时保留原生按钮，不叠加模拟光感。 */ }
+  }
+  return undefined;
+}
 
 @Component
 export struct ConfigurationPage {
@@ -31,9 +49,21 @@ export struct ConfigurationPage {
   @State private scrollInsets: ScrollInsets = { top: 0, bottom: 0 };
   private readonly edgeToEdge = new EdgeToEdgeScroll((insets: ScrollInsets): void => { this.scrollInsets = insets; });
   @Prop dockClearance: number = 0;
+  private readonly profileScroller: ListScroller = new ListScroller();
+  @State private pinChanging: boolean = false;
+  private swipeBusy: boolean = false;
   private client: ClashClient = ClashClient.getInstance();
   private pathStack: NavPathStack = new NavPathStack();
   private onDestinationVisibilityChanged: (visible: boolean) => void = () => {};
+  @StorageLink('ClashH.profileChangeEpoch') @Watch('onProfileChanged') profileChangeEpoch: number = 0;
+  @StorageLink('ClashH.appForeground') @Watch('onForegroundChanged') appForeground: boolean = true;
+  @State automaticChanging: boolean = false;
+  @State rescueUids: string[] = [];
+  @State cleanupUids: string[] = [];
+  @State cleaningUid: string = '';
+  @State recoveringUid: string = '';
+  private refreshEpoch: number = 0;
+  private pageAlive: boolean = false;
   @State profiles: Profile[] = [];
   @State currentUid: string = '';
   @State urlInput: string = '';
@@ -47,21 +77,40 @@ export struct ConfigurationPage {
   private repository: ProfileRepository | null = null;
 
   aboutToAppear(): void {
+    this.pageAlive = true;
     observeDestinationVisibility(this.pathStack, this.onDestinationVisibilityChanged);
     this.refresh();
   }
 
+  aboutToDisappear(): void {
+    this.pageAlive = false;
+    ++this.refreshEpoch;
+  }
+
   onActiveChanged(): void {
-    if (this.active) {
-      this.refresh();
-    }
+    ++this.refreshEpoch;
+    if (this.active && this.appForeground) void this.refresh();
+  }
+
+  onForegroundChanged(): void {
+    ++this.refreshEpoch;
+    if (this.pageAlive && this.active && this.appForeground) void this.refresh();
+  }
+
+  onProfileChanged(): void {
+    if (this.pageAlive && this.active && this.appForeground) void this.refresh();
   }
 
   async refresh(): Promise<void> {
+    const epoch = ++this.refreshEpoch;
     try {
       const repository = this.getRepository();
-      const data: ProfileStoreData = await repository.list();
+      const presentation: ProfilePresentationData = await repository.listForPresentation();
+      const data: ProfileStoreData = presentation.store;
+      if (!this.pageAlive || epoch !== this.refreshEpoch) return;
       this.profiles = data.profiles;
+      this.rescueUids = presentation.rescueUids;
+      this.cleanupUids = presentation.cleanupUids;
       this.currentUid = data.current;
       this.loadError = '';
       // 索引损坏后从备份/配置文件恢复时提示一次，避免用户以为配置被清空。
@@ -70,18 +119,16 @@ export struct ConfigurationPage {
         this.toast(warning);
       }
     } catch (e) {
+      if (!this.pageAlive || epoch !== this.refreshEpoch) return;
       // 只记录错误类型，不记录订阅地址等私密端点。
       console.error('[ConfigurationPage] 读取配置失败: ' + (e as Error).message);
       this.loadError = (e as Error).message;
     }
   }
 
-  // 当前选中的订阅置顶，其余保持原有顺序。配置页只负责“切换订阅”，
-  // 节点切换归首页/代理页（ProxyViewModel.ChangeProxy），两者分工明确、互不交叉。
+  // 当前选中的订阅与置顶独立：右滑只改排序，不启用配置。
   sortedProfiles(): Profile[] {
-    const current = this.profiles.find((p: Profile) => p.uid === this.currentUid);
-    const rest = this.profiles.filter((p: Profile) => p.uid !== this.currentUid);
-    return current !== undefined ? [current, ...rest] : rest;
+    return sortProfilesForPresentation(this.profiles, this.currentUid);
   }
 
   /** 解析扫描结果：兼容订阅地址与 ss/vmess/vless/trojan/hysteria/tuic 分享链接 */
@@ -128,6 +175,7 @@ export struct ConfigurationPage {
 
   /** 从链接导入：HTTPS 走订阅下载，节点分享链接在本地转成 Clash 配置 */
   async importFromUrl(): Promise<void> {
+    if (this.loading) return;
     const value = normalizeProfileInput(this.urlInput);
     if (!value) {
       this.toast(I18n.t('config_enter_link'));
@@ -162,6 +210,8 @@ export struct ConfigurationPage {
       const profile = subscription
         ? await repository.importFromUrl(value, allowInsecureHttp)
         : await repository.importFromShareLinks(value);
+      // 发布已落盘的配置变化，让首页立即丢弃旧配置的连接错误。
+      this.profileChangeEpoch += 1;
       await this.activateProfile(profile.uid, I18n.t('config_import_enabled', profile.name));
       this.urlInput = '';
     } catch (e) {
@@ -178,6 +228,7 @@ export struct ConfigurationPage {
       const result = await documentPicker.select({ maxSelectNumber: 1 });
       if (result.length > 0) {
         const profile = await this.getRepository().importFromFile(result[0]);
+        this.profileChangeEpoch += 1;
         await this.activateProfile(profile.uid, I18n.t('config_import_enabled', profile.name));
         await this.refresh();
       }
@@ -187,6 +238,10 @@ export struct ConfigurationPage {
   }
 
   async useProfile(uid: string): Promise<void> {
+    if (uid === this.currentUid) return; // 重复点击当前卡片不重载内核。
+    if (this.recoveringUid.length > 0 || this.hasRescue(uid)) {
+      this.toast(I18n.t('subscription_rescue_hint')); return;
+    }
     await this.activateProfile(uid, I18n.t('config_enabled'));
   }
 
@@ -196,33 +251,46 @@ export struct ConfigurationPage {
    * 新导入的配置本体已经保存，不会因为启用失败而丢失。
    */
   private async activateProfile(uid: string, successMessage: string): Promise<void> {
+    if (isProfileRestoreInProgress()) { this.toast(I18n.t('backup_requires_offline')); return; }
     const repository = this.getRepository();
-    const previousUid = this.currentUid;
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    const lease = tryAcquireProfileLease();
+    if (lease === 0) { this.toast(I18n.t('subscription_operation_busy')); return; }
+    let previousUid = '';
+    let loadAttempted = false;
     try {
-      this.client = await ensureCoreProfile(context, uid, true);
-      await repository.setCurrent(uid);
+      // 租约覆盖读取实际当前配置、内核加载、提交选择及失败回滚。
+      const presentation = await repository.listForPresentation();
+      previousUid = presentation.store.current;
+      if (!presentation.store.profiles.some((item: Profile) => item.uid === uid)) {
+        throw new Error(I18n.t('profile_repo_not_found'));
+      }
+      if (presentation.rescueUids.includes(uid)) throw new Error(I18n.t('subscription_rescue_required'));
+      loadAttempted = true;
+      this.client = await ensureCoreProfile(context, uid, true, false, lease);
+      await repository.setCurrent(uid, lease);
+      this.profileChangeEpoch += 1;
       this.currentUid = uid;
       this.toast(successMessage);
     } catch (e) {
       const message = (e as Error).message;
-      console.error('[ConfigurationPage] 配置加载失败: ' + message);
-      const hadPrevious = shouldRestoreCurrentProfile(previousUid, uid);
+      const hadPrevious = loadAttempted && shouldRestoreCurrentProfile(previousUid, uid);
+      let previousRestored = false;
       if (hadPrevious) {
-        // 先复原索引 current，再尽力恢复内核里正在使用的旧配置。
         try {
-          await repository.setCurrent(previousUid);
-        } catch (restoreIndexError) {
-          console.warn('[ConfigurationPage] 复原当前配置指针失败: ' + (restoreIndexError as Error).message);
-        }
-        this.currentUid = previousUid;
-        try {
-          this.client = await ensureCoreProfile(context, previousUid, true);
-        } catch (restoreError) {
-          console.warn('[ConfigurationPage] 恢复原配置失败: ' + (restoreError as Error).message);
+          await repository.setCurrent(previousUid, lease);
+          this.client = await ensureCoreProfile(context, previousUid, true, false, lease);
+          this.currentUid = previousUid;
+          previousRestored = true;
+        } catch (_) {
+          // 保持真实仓库选择，不对未经确认的回滚显示成功。
         }
       }
-      this.showActivationFailure(message, hadPrevious);
+      this.showActivationFailure(message, previousRestored);
+    } finally {
+      releaseProfileLease(lease);
+      // 只有内核加载、索引提交或回滚都已结束，才从真实仓库刷新两种尺寸的桌面卡片。
+      if (loadAttempted) void refreshAllCards(context, false);
       await this.refresh();
     }
   }
@@ -271,6 +339,12 @@ export struct ConfigurationPage {
   }
 
   async updateProfile(profile: Profile): Promise<void> {
+    if (this.cleaningUid.length > 0 || this.hasCleanup(profile.uid)) {
+      this.toast(I18n.t('subscription_cleanup_pending')); return;
+    }
+    if (this.recoveringUid.length > 0 || this.hasRescue(profile.uid)) {
+      this.toast(I18n.t('subscription_rescue_hint')); return;
+    }
     let allowInsecureHttp = false;
     const profileUrl = profile.url;
     if (profile.type === ProfileType.Remote && profileUrl !== undefined) {
@@ -294,23 +368,95 @@ export struct ConfigurationPage {
     } catch (e) {
       console.error('[ConfigurationPage] 更新订阅失败:', (e as Error).message);
       this.toast(I18n.t('config_update_failed', (e as Error).message));
+      await this.refresh();
       return;
     }
-    // 文件已经更新成功，重新加载失败不应被误报成“更新失败”，否则用户可能重复下载覆盖。
-    let reloadError = '';
-    if (profile.uid === this.currentUid) {
-      try {
-        const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-        this.client = await ensureCoreProfile(context, profile.uid, true);
-      } catch (e) {
-        reloadError = (e as Error).message;
-      }
-    }
     await this.refresh();
-    this.toast(reloadError.length > 0 ? I18n.t('config_updated_reload_failed', reloadError) : I18n.t('config_updated'));
+    this.toast(I18n.t(this.hasCleanup(profile.uid) ? 'subscription_cleanup_pending' : 'config_updated'));
+  }
+
+  hasRescue(uid: string): boolean {
+    return this.rescueUids.includes(uid);
+  }
+
+  hasCleanup(uid: string): boolean {
+    return this.cleanupUids.includes(uid);
+  }
+
+  async cleanupProfile(profile: Profile): Promise<void> {
+    if (this.cleaningUid.length > 0 || this.recoveringUid.length > 0) return;
+    this.cleaningUid = profile.uid;
+    try {
+      const confirmed = await this.confirm(I18n.t('subscription_cleanup_confirm'));
+      if (!confirmed) return;
+      await this.getRepository().cleanupLastGood(profile.uid);
+      this.toast(I18n.t('subscription_cleanup_success'));
+    } catch (error) {
+      this.toast(I18n.t('subscription_cleanup_action_failed', (error as Error).message));
+    } finally {
+      await this.refresh();
+      this.cleaningUid = '';
+    }
+  }
+
+  async restoreProfile(profile: Profile): Promise<void> {
+    if (this.recoveringUid.length > 0) return;
+    this.recoveringUid = profile.uid;
+    try {
+      const confirmed = await this.confirm(I18n.t('subscription_rescue_confirm'));
+      if (!confirmed) return;
+      await this.getRepository().recoverLastGood(profile.uid);
+      this.toast(I18n.t('subscription_rescue_success'));
+    } catch (error) {
+      this.toast(I18n.t('subscription_rescue_action_failed', (error as Error).message));
+    } finally {
+      // 以文件系统实际状态重读，绝不因一次异常就隐藏仍保留的救援入口。
+      await this.refresh();
+      this.recoveringUid = '';
+    }
+  }
+
+  async toggleAutomatic(profile: Profile): Promise<void> {
+    if (this.automaticChanging || this.recoveringUid.length > 0) return;
+    if (!canAutomaticallyCheck(profile)) {
+      this.toast(I18n.t('subscription_auto_https_only'));
+      return;
+    }
+    this.automaticChanging = true;
+    try {
+      const repository = this.getRepository();
+      const data = await repository.list();
+      const current = data.profiles.find((item: Profile) => item.uid === profile.uid);
+      if (!current) throw new Error(I18n.t('profile_repo_not_found'));
+      if (!canAutomaticallyCheck(current)) throw new Error(I18n.t('subscription_auto_https_only'));
+      await repository.setAutomatic(current.uid, current.autoUpdate !== true);
+    } catch (error) { this.toast((error as Error).message); }
+    finally {
+      await this.refresh();
+      this.automaticChanging = false;
+    }
+  }
+
+  subscriptionText(profile: Profile): string {
+    const info = profile.extra;
+    if (!info) return I18n.t('subscription_quota_unknown');
+    const remaining = info.total > 0
+      ? (Math.max(0, info.total - info.upload - info.download) / (1024 * 1024 * 1024)).toFixed(2) + ' GiB'
+      : I18n.t('common_unknown');
+    const expires = info.expire > 0 ? new Date(info.expire * 1000).toLocaleDateString() : I18n.t('common_unknown');
+    return I18n.t('subscription_quota', remaining, expires);
+  }
+
+  checkText(profile: Profile): string {
+    const at = profile.lastCheckAt ? new Date(profile.lastCheckAt).toLocaleString() : I18n.t('common_unknown');
+    return I18n.t('subscription_last_check', at,
+      I18n.t('subscription_result_' + (profile.lastCheckResult ?? 'never').replace('-', '_')));
   }
 
   async deleteProfile(profile: Profile): Promise<void> {
+    if (this.recoveringUid.length > 0 || this.hasRescue(profile.uid)) {
+      this.toast(I18n.t('subscription_rescue_hint')); return;
+    }
     const confirmed = await this.confirm(I18n.t('config_delete_confirm', profile.name));
     if (!confirmed) return;
     try {
@@ -331,6 +477,7 @@ export struct ConfigurationPage {
         }
       }
       await this.getRepository().delete(profile);
+      this.profileChangeEpoch += 1;
       await this.refresh();
       this.toast(I18n.t('config_deleted'));
     } catch (error) {
@@ -377,6 +524,7 @@ export struct ConfigurationPage {
     try {
       await this.getRepository().updateMetadata(
         this.editingUid, this.editingName, this.editingUrl, this.editingDesc, allowInsecureHttp);
+      this.profileChangeEpoch += 1;
       await this.refresh();
       this.toast(I18n.t('config_metadata_saved'));
       this.pathStack.pop();
@@ -465,13 +613,14 @@ export struct ConfigurationPage {
   @Builder
   private ProfileRoot() {
     Stack({ alignContent: Alignment.Top }) {
-      List({ space: 10 }) {
+      List({ space: 10, scroller: this.profileScroller }) {
         ListItem() {
           Column({ space: 0 }) {
             Row({ space: 8 }) {
               TextInput({ placeholder: $r('app.string.config_link_placeholder'), text: this.urlInput })
                 .layoutWeight(1).height(44).fontSize(14)
                 .type(InputType.Normal)
+                .enabled(!this.loading)
                 .accessibilityText($r('app.string.config_link_placeholder'))
                 .onChange((v: string) => { this.urlInput = v; })
               Button($r('app.string.config_import'))
@@ -481,6 +630,20 @@ export struct ConfigurationPage {
             }
             .padding({ top: 8, bottom: 4 })
             .width('100%').constraintSize({ maxWidth: 720 })
+            if (this.loading) {
+              // 等待远程订阅下载时明确告知用户，不用按钮置灰代替进度反馈。
+              Row({ space: 8 }) {
+                LoadingProgress().width(20).height(20)
+                Text(isHttpSubscription(this.urlInput) ? $r('app.string.config_downloading') :
+                  $r('app.string.config_importing')).fontSize(13)
+                  .fontColor($r('app.color.text_secondary'))
+              }
+              .width('100%').justifyContent(FlexAlign.Center).padding({ top: 8, bottom: 8 })
+            }
+            if (this.profiles.length > 0) {
+              Text($r('app.string.config_swipe_hint')).fontSize(11)
+                .fontColor($r('app.color.text_tertiary')).width('100%').padding({ top: 4, bottom: 6 })
+            }
           }
           .width('100%').alignItems(HorizontalAlign.Center)
           .padding({ top: this.scrollInsets.top + ROOT_TITLE_HEIGHT })
@@ -506,9 +669,9 @@ export struct ConfigurationPage {
             ListItem() {
               this.ProfileCard(p)
             }.width('100%').constraintSize({ maxWidth: 720 })
-          // key 必须带上会被修改的字段：只写 uid 时，改名后 key 不变，
-          // ForEach 会复用旧节点，列表和详情页都会停留在旧名称。
-          }, (p: Profile) => `${p.uid}:${p.name}:${p.desc ?? ''}:${p.url ?? ''}:${p.updated}`)
+              .swipeAction(this.profileSwipeOptions(p))
+          // 包含检查结果、自动检查开关与套餐，避免未变化下载复用陈旧卡片。
+          }, (p: Profile) => subscriptionRowKey(p, this.hasRescue(p.uid), this.hasCleanup(p.uid)))
         }
       }
       .width(LayoutPolicy.matchParent).height(LayoutPolicy.matchParent)
@@ -633,9 +796,107 @@ export struct ConfigurationPage {
     .width('100%')
   }
 
+  // 原生滑动先收回再打开详情/确认或重排，避免销毁仍在回弹的 ListItem。
+  private collapseProfileSwipe(): Promise<void> {
+    return new Promise<void>((resolve: () => void) => {
+      let done = false;
+      let timer = -1;
+      const finish = (): void => {
+        if (done) return;
+        done = true;
+        if (timer >= 0) clearTimeout(timer);
+        resolve();
+      };
+      timer = setTimeout(finish, 500);
+      try { this.profileScroller.closeAllSwipeActions({ onFinish: finish }); }
+      catch (_) { finish(); }
+    });
+  }
+
+  async toggleProfilePin(profile: Profile): Promise<void> {
+    if (this.pinChanging) return;
+    this.pinChanging = true;
+    try {
+      await this.collapseProfileSwipe();
+      const repository = this.getRepository();
+      const data = await repository.list();
+      const latest = data.profiles.find((item: Profile): boolean => item.uid === profile.uid);
+      if (!latest) throw new Error(I18n.t('profile_repo_not_found'));
+      await repository.setPinned(latest.uid, (latest.pinnedAt ?? 0) <= 0);
+      // 排序偏好不影响连接状态，不发送配置内容变化事件。
+      await this.refresh();
+    } catch (error) { this.toast((error as Error).message); }
+    finally { this.pinChanging = false; }
+  }
+
+  private async profileSwipeAction(profile: Profile, action: string): Promise<void> {
+    if (this.swipeBusy) return;
+    this.swipeBusy = true;
+    try {
+      await this.collapseProfileSwipe();
+      const latest = this.profiles.find((item: Profile): boolean => item.uid === profile.uid);
+      if (!latest) return;
+      if (action === 'edit') this.openProfile(latest);
+      else if (action === 'update') {
+        if (latest.type !== ProfileType.Remote) { this.toast(I18n.t('profile_repo_local_no_update')); return; }
+        await this.updateProfile(latest);
+      } else if (action === 'delete') await this.deleteProfile(latest);
+    } finally { this.swipeBusy = false; }
+  }
+
+  private profileSwipeOptions(profile: Profile): SwipeActionOptions {
+    return {
+      edgeEffect: SwipeEdgeEffect.Spring,
+      start: { builder: (): void => { this.ProfilePinAction(profile); } },
+      end: { builder: (): void => { this.ProfileEditActions(profile); } }
+    };
+  }
+
+  @Builder
+  private ProfileSwipeButton(icon: Resource, label: Resource, danger: boolean, pinAccent: boolean,
+    enabled: boolean, action: () => void) {
+    Column({ space: 4 }) {
+      Button() {
+        SymbolGlyph(icon).fontSize(19)
+          .fontColor([danger ? Color.White : pinAccent ? $r('app.color.brand') : $r('app.color.text_primary')])
+      }
+      .width(44).height(44).type(ButtonType.Circle)
+      .backgroundColor(danger ? $r('app.color.error') : $r('app.color.button_container_background'))
+      .systemMaterial(profileSwipeMaterial(danger))
+      .enabled(enabled).onClick(action).accessibilityText(label)
+      Text(label).fontSize(10).fontColor($r('app.color.text_secondary')).maxLines(1)
+    }.width(52).justifyContent(FlexAlign.Center).opacity(enabled ? 1 : 0.4)
+  }
+
+  @Builder
+  private ProfileEditActions(profile: Profile) {
+    Row({ space: 8 }) {
+      this.ProfileSwipeButton($r('sys.symbol.square_and_pencil'), $r('app.string.config_edit'), false, false,
+        !this.savingMetadata, () => { void this.profileSwipeAction(profile, 'edit'); })
+      this.ProfileSwipeButton($r('sys.symbol.arrow_clockwise'), $r('app.string.config_update'), false, false,
+        profile.type === ProfileType.Remote && !this.hasRescue(profile.uid) && !this.hasCleanup(profile.uid) &&
+        this.recoveringUid.length === 0 && this.cleaningUid.length === 0,
+        () => { void this.profileSwipeAction(profile, 'update'); })
+      this.ProfileSwipeButton($r('sys.symbol.trash'), $r('app.string.config_delete'), true, false,
+        !this.hasRescue(profile.uid) && this.recoveringUid.length === 0,
+        () => { void this.profileSwipeAction(profile, 'delete'); })
+    }.width(188).height('100%').padding({ left: 8, right: 8 }).justifyContent(FlexAlign.Center)
+  }
+
+  @Builder
+  private ProfilePinAction(profile: Profile) {
+    Row() {
+      this.ProfileSwipeButton((profile.pinnedAt ?? 0) > 0 ? $r('sys.symbol.pin_slash') : $r('sys.symbol.pin'),
+        (profile.pinnedAt ?? 0) > 0 ? $r('app.string.config_unpin') : $r('app.string.config_pin'), false, true,
+        !this.pinChanging, () => { void this.toggleProfilePin(profile); })
+    }.width(68).height('100%').padding({ left: 8, right: 8 }).justifyContent(FlexAlign.Center)
+  }
+
   @Builder
   ProfileCard(p: Profile) {
-    Row({ space: 10 }) {
+    Column({ space: 6 }) {
+      // 卡片主体负责切换；自动检查、恢复与清理按钮放在兄弟区域，
+      // 避免点击功能按钮时同时切换当前配置。
       Row({ space: 10 }) {
         SymbolGlyph(p.type === ProfileType.Remote ? $r('sys.symbol.link') : $r('sys.symbol.doc_text'))
           .fontSize(21)
@@ -643,31 +904,65 @@ export struct ConfigurationPage {
         Column({ space: 3 }) {
           Row({ space: 6 }) {
             Text(p.name).fontSize(14).fontWeight(FontWeight.Medium).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            if ((p.pinnedAt ?? 0) > 0) {
+              SymbolGlyph($r('sys.symbol.pin_fill')).fontSize(11).fontColor([$r('app.color.brand')])
+                .accessibilityText($r('app.string.config_pinned'))
+            }
             if (p.uid === this.currentUid) {
-              Text($r('app.string.config_current')).fontSize(10).fontColor(Color.White).padding({ left: 6, right: 6, top: 2, bottom: 2 }).backgroundColor($r('app.color.brand')).borderRadius(8)
+              Text($r('app.string.config_current')).fontSize(10).fontColor(Color.White)
+                .padding({ left: 6, right: 6, top: 2, bottom: 2 }).backgroundColor($r('app.color.brand')).borderRadius(8)
             }
           }
-          Text(this.profileDesc(p))
-            .fontSize(11)
-            .fontColor($r('app.color.text_tertiary'))
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
+          if (p.type === ProfileType.Remote) {
+            Text(this.subscriptionText(p)).fontSize(11).fontColor($r('app.color.text_secondary'))
+            Text(this.checkText(p)).fontSize(10).fontColor($r('app.color.text_tertiary'))
+          } else {
+            Text($r('app.string.subscription_auto_local_hint'))
+              .fontSize(10).fontColor($r('app.color.text_tertiary')).width('100%')
+          }
+          Text(this.profileDesc(p)).fontSize(11).fontColor($r('app.color.text_tertiary'))
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         }.alignItems(HorizontalAlign.Start).layoutWeight(1)
       }
-      .layoutWeight(1)
-      .onClick(() => this.openProfile(p))
-      Button($r('app.string.config_update')).height(26).fontSize(11).type(ButtonType.Capsule)
-        .backgroundColor($r('app.color.button_container_background'))
-        .fontColor($r('app.color.text_primary'))
-        .enabled(p.type === ProfileType.Remote)
-        .onClick(() => this.updateProfile(p))
-      if (p.uid !== this.currentUid) {
-        Button($r('app.string.config_enable')).height(26).fontSize(11).type(ButtonType.Capsule).onClick(() => this.useProfile(p.uid))
+      .width('100%')
+      .accessibilityDescription(p.uid === this.currentUid ?
+        $r('app.string.config_current') : $r('app.string.config_enable'))
+      .onClick(() => { void this.useProfile(p.uid); })
+
+      if (p.type === ProfileType.Remote || this.hasCleanup(p.uid) || this.hasRescue(p.uid)) {
+        Column({ space: 3 }) {
+          if (p.type === ProfileType.Remote) {
+            Button(!canAutomaticallyCheck(p) ? $r('app.string.subscription_auto_https_only') :
+              p.autoUpdate === true ? $r('app.string.subscription_auto_on') : $r('app.string.subscription_auto_off'))
+              .buttonStyle(ButtonStyleMode.TEXTUAL).fontSize(11)
+              .enabled(!this.automaticChanging && this.recoveringUid.length === 0 && canAutomaticallyCheck(p))
+              .accessibilityDescription($r('app.string.subscription_auto_hint'))
+              .onClick(() => this.toggleAutomatic(p))
+            Text($r('app.string.subscription_auto_visible_hint')).fontSize(10)
+              .fontColor($r('app.color.text_tertiary')).width('100%')
+          }
+          if (this.hasCleanup(p.uid)) {
+            Text($r('app.string.subscription_cleanup_pending')).fontSize(11).fontColor($r('app.color.warning'))
+            Button(this.cleaningUid === p.uid ? $r('app.string.subscription_cleanup_running') :
+              $r('app.string.subscription_cleanup_action'))
+              .buttonStyle(ButtonStyleMode.TEXTUAL).fontSize(12)
+              .enabled(this.cleaningUid.length === 0 && this.recoveringUid.length === 0)
+              .accessibilityDescription($r('app.string.subscription_cleanup_confirm'))
+              .onClick(() => { void this.cleanupProfile(p); })
+          } else if (this.hasRescue(p.uid)) {
+            Text($r('app.string.subscription_rescue_hint')).fontSize(11).fontColor($r('app.color.warning'))
+            Button(this.recoveringUid === p.uid ? $r('app.string.subscription_rescue_running') :
+              $r('app.string.subscription_rescue_action'))
+              .buttonStyle(ButtonStyleMode.TEXTUAL).fontSize(12)
+              .enabled(this.recoveringUid.length === 0)
+              .accessibilityDescription($r('app.string.subscription_rescue_confirm'))
+              .onClick(() => { void this.restoreProfile(p); })
+          }
+        }.alignItems(HorizontalAlign.Start).width('100%').padding({ left: 31 })
       }
-      Button($r('app.string.config_delete')).height(26).fontSize(11).type(ButtonType.Capsule)
-        .backgroundColor($r('app.color.button_container_background'))
-        .fontColor($r('app.color.error'))
-        .onClick(() => this.deleteProfile(p))
-    }.padding(12).width('100%').backgroundColor($r('app.color.container_background')).borderRadius(14)
+    }
+    .alignItems(HorizontalAlign.Start).padding(12).width('100%')
+    .backgroundColor($r('app.color.container_background')).borderRadius(14)
+    .border({ width: 1, color: p.uid === this.currentUid ? $r('app.color.brand') : Color.Transparent })
   }
 }

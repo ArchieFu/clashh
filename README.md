@@ -1,143 +1,207 @@
-# ClashH
+<p align="center">
+  <img src="AppScope/resources/base/media/clashh_icon.png" width="128" alt="ClashH">
+</p>
 
-[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
+<h1 align="center">ClashH</h1>
 
-> HarmonyOS 原生的 Clash / mihomo 图形客户端
+<p align="center"><strong>鸿蒙原生 · 简洁易用 · 开源自由</strong></p>
 
-ClashH 使用 ArkTS / ArkUI 构建界面，mihomo 内核以 `libflclash.so` 同进程运行，通过系统 VPN（`VpnExtensionAbility`）接管设备流量。
+<p align="center">
+  基于 mihomo 的 HarmonyOS 原生网络代理客户端。
+</p>
 
-本项目只发布源码，不提供代理服务、订阅或预编译安装包。使用需自备 Clash / mihomo 配置或订阅，并自行编译、签名和安装。请遵守所在地区的法律法规。
+<p align="center">
+  <img src="https://img.shields.io/badge/HarmonyOS-6.1%2B-2673FA" alt="HarmonyOS 6.1+">
+  <img src="https://img.shields.io/badge/ArkTS-ArkUI-2673FA" alt="ArkTS / ArkUI">
+  <img src="https://img.shields.io/badge/mihomo-源码构建-blue" alt="mihomo 源码构建">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue" alt="GPL-3.0"></a>
+  <a href="https://github.com/LanceC417/clashh"><img src="https://img.shields.io/github/stars/LanceC417/clashh" alt="GitHub Stars"></a>
+</p>
+
+<p align="center">
+  <a href="docs/guide/user-guide.md">使用指南</a> ·
+  <a href="docs/build.md">安装与构建</a> ·
+  <a href="docs/release-notes/">更新记录</a> ·
+  <a href="https://github.com/LanceC417/clashh/issues">反馈建议</a>
+</p>
+
+## 关于 ClashH
+
+ClashH 是一款独立开发和维护的 HarmonyOS 原生网络代理应用，基于 **mihomo 内核**，旨在让鸿蒙设备上的网络代理更加简单、易用，同时保留进阶用户所需的配置灵活性。
+
+应用与内核封装源码开放，内核版本、适配补丁和构建流程均可查阅，支持开发者自行编译。ClashH 将安全、可靠与数据自主掌握作为设计原则，注重原生体验和长期维护，持续适配鸿蒙的新特性，为日常使用提供简洁而完整的体验。
 
 ## 界面预览
 
-以下为开发/调试构建的已脱敏截图，仅用于展示界面布局，**不代表真机连通性、VPN 行为或性能结论**。
-
 <p align="center">
-  <img src="docs/screenshots/01-home.png" width="45%" alt="首页：连接、流量和代理操作">
-  <img src="docs/screenshots/03-config.png" width="45%" alt="配置：链接、文件和扫码导入">
+  <img src="docs/screenshots/01-home.png" width="45%" alt="首页：连接、流量、分流与节点">
+  <img src="docs/screenshots/03-config.png" width="45%" alt="配置：导入与切换">
 </p>
 <p align="center">
-  <img src="docs/screenshots/04-tools.png" width="45%" alt="工具：诊断和设置">
-  <img src="docs/screenshots/05-config-detail.png" width="45%" alt="配置详情：编辑配置并保存">
+  <img src="docs/screenshots/04-tools.png" width="45%" alt="工具：连接诊断、资源与设置">
+  <img src="docs/screenshots/05-config-detail.png" width="45%" alt="配置详情：名称、备注与保存">
 </p>
 
 <details>
-<summary>冷启动画面</summary>
+<summary>更多界面：配置左滑操作、启动页</summary>
 
-<img src="docs/screenshots/06-startup.png" width="45%" alt="ClashH 冷启动：蓝猫标志">
+<p align="center">
+  <img src="docs/screenshots/07-config-swipe.png" width="45%" alt="配置左滑：编辑、更新、删除">
+  <img src="docs/screenshots/06-startup.png" width="45%" alt="ClashH 启动画面">
+</p>
 </details>
 
-## 功能
+<sub>界面为脱敏预览，部分采用历史截图更新标识；具体功能与布局以当前源码为准。</sub>
 
-- **配置导入**：订阅链接、Clash / mihomo YAML 文件与二维码导入，多份配置切换。
-- **分流与节点**：规则 / 全局 / 直连三种模式，代理组与节点选择、延迟测试。
-- **流量统计**：实时上下行速率、本次连接流量，以及按配置统计的本机月度累计。
-- **诊断工具**：连接详情、请求记录、内核日志与 Geo 资源状态。
-- **原生界面**：ArkUI 原生导航、深色模式与平板断点适配；支持的设备上使用系统沉浸材质，不支持时自动回退。
-- **桌面卡片**：通过系统卡片入口添加，显示连接状态与当前节点。
+## 功能与体验
 
-## 兼容性
+### 原生体验，轻松上手
 
-- HarmonyOS 6.1（API 23）及以上，targetSdk 26.0.0。
-- ARM64 HarmonyOS 真机。
-- VPN / TUN 需要真机调试签名与系统授权；模拟器不能验证 VPN 行为。
+- **HarmonyOS 原生设计**：原生导航、沉浸光感、系统材质的悬浮胶囊与弹窗，支持深浅色和中英文切换，并随窗口尺寸调整布局。
+- **一站式首页**：连接与断开、规则／全局／直连模式切换、代理组与节点选择集中呈现，常用操作触手可及。
+- **灵活测速**：支持单节点测速和整组延迟测试，清晰区分加载、测速中、超时与历史结果。
+- **桌面服务卡片**：提供 2×1 宽条卡片，显示当前配置、节点及连接状态，并支持快捷连接和断开，具体效果取决于设备与系统能力。
 
-## 从源码运行
+### 配置、订阅与流量管理
 
-需要 DevEco Studio（API 26 / 26.0.0 SDK 与 NDK）、go-ohos 工具链和一台 ARM64 HarmonyOS 设备。
+- **多种导入方式**：支持 HTTP(S) 订阅、可识别的节点分享链接、本地 Clash/mihomo YAML 文件，以及相机和相册二维码导入。
+- **多配置管理**：点击卡片切换配置，左滑编辑／更新／删除，右滑置顶／取消置顶。各配置独立保存，排序不影响当前选择。
+- **自动检查与订阅更新**：每份 HTTPS 订阅可独立开启前台自动检查，分别记录最近检查时间与配置更新时间，清楚呈现更新状态。
+- **配置保护与恢复**：订阅更新前保留可恢复副本，出现异常时尝试回退；无法确认恢复成功时保留救援入口，避免再次更新覆盖可用配置。
+- **独立流量统计**：区分实时上下行、本次连接累计、每份配置的本机月度用量，以及订阅方提供的套餐余额和到期信息。
+- **进阶网络设置**：支持 DNS、混合代理端口及规则模式下的国内直连设置。
 
-1. 克隆仓库并初始化锁定版本的内核源码（需要访问 GitHub）：
+### 数据保护与诊断
 
-   ```bash
-   git clone https://github.com/LanceC417/clashh.git
-   cd clashh/proxy_core/src/flclash
-   ./init_core.sh
-   ```
+- **本地加密备份**：无需注册账号，使用密码加密导出配置、节点选择、置顶顺序和受支持的设置，自主选择文件保存位置。
+- **可控的数据恢复**：先解密预览，再选择合并或替换。恢复在 VPN 断开时进行，不会自行发起连接。
+- **连接详情与请求记录**：查看活跃连接、代理链、匹配规则及流量，支持关闭单条或全部活跃连接。
+- **日志与诊断**：提供分级日志、运行检查与 Geo 资源状态。诊断报告可预览、复制和分享，摘要不包含原始日志、订阅地址、节点或目标地址。
 
-2. 构建内核，输出 `proxy_core/libs/arm64-v8a/libflclash.so`：
+详细功能、操作步骤及使用范围见 [使用指南](docs/guide/user-guide.md)。
 
-   ```bash
-   export OHOS_NATIVE_HOME=/path/to/DevEco-Studio/sdk/default/openharmony/native
-   export GO_OHOS=/path/to/go-ohos
-   ./build.sh arm64
-   ```
+## 安装与使用
 
-3. 在 DevEco Studio 打开项目根目录，将 `build-profile.example.json5` 复制为 `build-profile.json5`，配置本机签名并同步依赖。仓库不包含任何签名材料，不要提交真实签名配置。
-4. 连接测试设备，选择 `entry` 并点击 **Run**；在「配置」导入并启用配置，回到「首页」点击连接并完成系统 VPN 授权。
+**目前以源码方式发布**，暂不提供官方预编译 HAP 或应用市场安装包。
 
-完整环境要求、产物校验、签名与排错见[构建指南](docs/build.md)。
+| 项目 | 要求 |
+| --- | --- |
+| 系统 | HarmonyOS 6.1（API 23）及以上，目标 SDK 26 |
+| 设备 | ARM64 鸿蒙设备 |
+| 构建 | DevEco Studio、本地签名、go-ohos 工具链 |
+| 配置 | 自备有权使用的代理订阅、节点链接或 Clash/mihomo YAML |
 
-## 技术架构
+### 支持的配置与导入格式
+
+| 格式 | 支持范围 |
+| --- | --- |
+| 远程订阅 | HTTP / HTTPS 地址；支持 Clash / mihomo YAML、分享链接列表及普通或 URL-safe Base64 编码的列表。 |
+| 节点分享链接 | Shadowsocks（SS）、ShadowsocksR（SSR）、VMess、VLESS、Trojan、Hysteria、Hysteria2（含 hy2）、TUIC；单条或多行链接可在本地转换为配置。 |
+| 本地配置 | Clash / mihomo YAML 文件，由内核校验及加载。 |
+| 导入方式 | 粘贴链接、相机 / 相册二维码识别、系统文件选择器。 |
+
+远程订阅需要访问订阅服务；单节点分享链接直接在本地解析，不需要下载订阅。HTTPS 为推荐方式，HTTP 在明确确认明文传输风险后允许手动导入，前台自动检查仅支持 HTTPS。协议字段和传输方式最终以当前内核与解析器支持范围为准；Xray 完整 JSON、专有加密订阅和未识别的分享链接并非通用 Clash 格式，不承诺直接兼容。
+
+### 快速开始
+
+1. 按 [构建指南](docs/build.md) 编译并安装。
+2. 在「配置」导入已有订阅、链接或文件，点击所需配置。
+3. 回到首页，按需选择分流模式，点击连接并完成系统 VPN 授权。
+
+首次使用可从规则模式开始。不需要额外注册 ClashH 账号。
+
+沉浸光感和桌面卡片等功能取决于系统及设备能力。实际 VPN 连通性需在真机上验证。
+
+## 技术实现
+
+ClashH 采用鸿蒙原生应用架构，界面与 VPN 扩展分离，使用本地通信与 mihomo 内核交互。
 
 ```mermaid
 flowchart LR
-  subgraph ENTRY["entry（UI 模块，HAP）"]
-    A["ArkTS / ArkUI 页面"]
-    V["ClashVpnAbility（VpnExtensionAbility）"]
-  end
-  subgraph CORE["proxy_core（HAR）"]
-    B["ClashClient"]
-    S["SocketProxyService"]
-    W["ClashVpnService（VPN 抽象）"]
-  end
-  K["libflclash.so（mihomo 内核）"]
-  SYS["系统 VPN"]
-
-  A --> B
-  B -->|"LocalSocket + RPC"| S
-  V -.->|"实现"| W
-  V -->|"NAPI：init / startTun"| K
-  SYS -->|"TUN fd"| V
+  UI["ArkTS / ArkUI"] -->|"LocalSocket + RPC"| VPN["VPN 扩展"]
+  SYS["HarmonyOS 系统 VPN"] -->|"TUN fd"| VPN
+  VPN -->|"NAPI"| CORE["mihomo · libflclash.so"]
 ```
 
-- UI 与 VPN 服务通过 LocalSocket + RPC（NDJSON 分帧）通信。
-- `ClashVpnAbility` 位于 `entry` 模块，是唯一通过 NAPI 调用 `libflclash.so` 的模块；系统 VPN 创建的 TUN fd 由它交给内核。
+### 核心架构
 
-架构与接口细节见[架构概览](docs/architecture/overview.md)与 [docs/api/](docs/api/)。
+| 模块 | 实现 |
+| --- | --- |
+| 应用层 | ArkTS · ArkUI，原生 HAP |
+| 网络层 | HarmonyOS VPN 扩展、mihomo、gVisor 网络栈 |
+| 内核构建 | mihomo `Alpha` @ `f295ba6`，锁定上游提交，通过 go-ohos 与 OHOS NDK 构建 |
+| 进程通信 | LocalSocket + RPC，NAPI 连接 ArkTS 与 Go 内核 |
+| 数据存储 | 本地配置文件与应用偏好，独立流量账本 |
+| 密码学 | HarmonyOS CryptoArchitectureKit，AES-256-GCM 与 PBKDF2-SHA256 |
 
-## 目录结构
+### 为可靠性和可维护性做了什么？
 
-```text
-ClashH/
-├── AppScope/       # 应用级配置（图标 / 名称）
-├── entry/          # UI 主模块（HAP）
-├── proxy_core/     # 原生核心模块（HAR）与 Go 内核封装
-├── kernel/         # 内核版本锁定、补丁与源码包说明
-├── docs/           # 指南 / 架构 / API / 构建 / 发布说明
-├── scripts/        # 内核源码打包与只读检查脚本
-├── tools/          # 前端脚本回归测试
-└── config/         # 示例配置
-```
+**公开、可自行构建的内核**
 
-## 文档
+- 从 mihomo 上游源码构建 `libflclash.so`，公开内核版本、补丁、Go 封装与构建脚本，不再依赖早期测试包中的预编译内核。
+- 适配鸿蒙系统 VPN / TUN 与 NAPI 接口，并为原生请求记录提供内核事件回调。开发者可以追踪从配置加载到内核调用的完整实现路径。
 
-- [功能与操作指南](docs/guide/user-guide.md)
-- [构建与签名](docs/build.md)
-- [架构概览](docs/architecture/overview.md) · [API 与协议](docs/api/)
-- [验收范围与已知边界](docs/guide/verification-status.md)
-- [更新说明](docs/release-notes/) · [发布标签说明](docs/notes/release-tags.md)
-- [内核版本与补丁](kernel/README.md)
-- [许可证与第三方组件](NOTICE.md)
+**连接生命周期与配置一致性**
 
-## 项目状态
+- 将 VPN 启动、配置切换、订阅更新和救援恢复纳入统一操作租约，协调并发操作，避免加载与更新相互冲突。
+- 增加 RPC 连接代际隔离、有界等待和系统 VPN 状态核对，处理旧回调延迟、超时、断开及重连等场景。
+- 配置更新保留独立救援副本，核验写入结果与内核加载，再区分恢复和提交后清理状态，降低异常写盘造成配置损坏的风险。
 
-- main 源码：versionName `0.2.0`，versionCode `1000009`，没有对应的发布标签。
-- `v0.2.0` 标签指向较早的构建 `1000004`；历史标签保持不动。
-- 内核：mihomo `Alpha` @ `f295ba6` + `kernel/patches`，由公开源码构建。
-- 历史测试包的内核来源与构建证据见[内核来源说明](docs/notes/kernel-provenance.md)；验收范围见[验证状态](docs/guide/verification-status.md)。
+**安全与隐私设计**
 
-## 参与贡献
+- 在 ArkTS 与 Go 两层校验运行配置，限制订阅带入额外监听与不受控的局域网入站设置。
+- HTTPS 自动检查默认关闭；备份采用带认证的加密方式，恢复前验证文件格式、完整性和元数据。
+- 诊断摘要采用固定字段白名单，分享前允许预览；日志、连接与请求记录不作为默认诊断报告原文发送。
 
-欢迎通过 Issue 反馈问题或提交 Pull Request。提交前请运行只读检查：
+**面向原生应用的性能与测试**
+
+- 代理分组采用惰性列表渲染，收起分组不生成节点行，测速更新变化项，减少大量节点带来的界面渲染开销。
+- 为订阅解析、更新回滚、文件故障、配置互斥、连接生命周期及备份恢复建立自动化回归测试，以便持续迭代和定位问题。
+
+开发者可深入阅读：[架构概览](docs/architecture/overview.md) · [RPC 协议](docs/api/protocol.md) · [数据模型](docs/api/types.md) · [内核版本与补丁](kernel/README.md)。
+
+### 从源码构建
+
+准备支持 API 26 的 DevEco Studio（SDK 与 NDK）、go-ohos、Git 和 Python 3。
 
 ```bash
-./scripts/check-no-secrets.sh
+git clone https://github.com/LanceC417/clashh.git
+cd clashh/proxy_core/src/flclash
+./init_core.sh
+
+export OHOS_NATIVE_HOME=/path/to/DevEco-Studio/sdk/default/openharmony/native
+export GO_OHOS=/path/to/go-ohos
+./build.sh arm64
 ```
 
-该脚本只按路径与模式检查，不读取、不输出任何凭据值。
+内核产物为 `proxy_core/libs/arm64-v8a/libflclash.so`。返回项目根目录，用 DevEco Studio 打开项目，将 `build-profile.example.json5` 复制为 `build-profile.json5`，配置本机签名并同步依赖，选择所连接设备与 `entry` 模块，点击 Run。
 
-## 许可证
+完整环境配置、内核构建与排错说明见 [构建指南](docs/build.md)。请勿提交真实签名材料。
 
-ClashH 以 **GNU General Public License v3.0**（SPDX：`GPL-3.0-only`）开源，Copyright (C) 2026 ClashH contributors。完整协议见 [LICENSE](LICENSE)，版权、第三方组件与修改说明见 [NOTICE.md](NOTICE.md)。
+### 开发与测试
 
-本软件不提供任何担保，作者不对使用本项目产生的后果承担责任。
+从项目根目录运行（Node.js 24）：
+
+```bash
+node --test tools/*.test.mjs
+bash scripts/check-no-secrets.sh
+```
+
+项目提供配置、订阅、备份及连接生命周期的自动化回归测试。当前源码版本为 `v0.2.0 (1000009)`，历史标签 `v0.2.0` 对应构建 1000004；详细变更见 [更新记录](docs/release-notes/)。
+
+## 参与项目
+
+如果 ClashH 对你有帮助，欢迎点个 **Star** ⭐。也欢迎你一起改进它：
+
+- 分享实际使用体验，在 [Issues](https://github.com/LanceC417/clashh/issues) 提出建议或报告问题。
+- 提交 Pull Request，参与功能完善、鸿蒙适配、内核维护或文档改进。
+
+报告问题时，请附设备型号、系统版本、应用版本、复现步骤及脱敏诊断摘要。请勿公开订阅链接、节点凭据、IP 或原始日志。
+
+## 开源许可
+
+ClashH 采用 **GPL-3.0-only** 开源许可。感谢 [mihomo](https://github.com/MetaCubeX/mihomo)、[ClashBox](https://github.com/xiaobaigroup/ClashBox) 及相关开源项目的贡献。
+
+作者：[LanceC417](https://github.com/LanceC417) · [LICENSE](LICENSE) · [第三方声明](NOTICE.md)
+
+> ClashH 是代理客户端，不提供代理服务或订阅。自动检查仅在应用前台进行，备份为本地文件；协议与网络支持范围详见 [使用指南](docs/guide/user-guide.md)。请依法使用，本软件不提供任何担保。

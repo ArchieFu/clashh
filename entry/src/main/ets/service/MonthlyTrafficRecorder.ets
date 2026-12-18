@@ -8,7 +8,7 @@
 // - 账本读取失败时保留原文件并重试，绝不以零账本写回；持续损坏则改名备份后重新开始。
 // - 单写者（VPN 扩展）合并写：5s 节流、失败保留待写数据并定时重试、stop 时 flush 重试，
 //   临时文件 + fsync + 原子 rename。
-// - 展示/汇总不依赖配置仍存在：账本行 union 当前配置，已删除配置显示占位名，总额不变。
+// - 展示/汇总不依赖配置仍存在：账本行 union 当前配置，已删除配置按稳定 ID 保留最后名称（无名称则使用通用标签），总额不变。
 
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
@@ -55,6 +55,39 @@ export interface MonthlyTrafficProfileRef {
   uid: string;
   name: string;
 }
+
+/** 索引内仅存展示元数据；不修改单写者流量账本，也不保存订阅/节点凭据。 */
+export interface RetiredTrafficProfile extends MonthlyTrafficProfileRef {
+  month: string;
+}
+
+/** 删除或整体替换时，在同一个配置索引事务内保留当月最后名称。 */
+export function recordRetiredTrafficProfiles(old: RetiredTrafficProfile[] | undefined,
+  retired: MonthlyTrafficProfileRef[], at: number): RetiredTrafficProfile[] {
+  const month = localTrafficMonth(at);
+  let effectiveMonth = month;
+  const names: Map<string, RetiredTrafficProfile> = new Map();
+  if (Array.isArray(old)) {
+    old.forEach((item: RetiredTrafficProfile): void => {
+      if (item && typeof item.uid === 'string' && /^[a-z0-9_-]{1,80}$/i.test(item.uid) &&
+        typeof item.name === 'string' && item.name.length > 0 && item.name.length <= 80 &&
+        typeof item.month === 'string' && isMonthKey(item.month) && item.month >= month) {
+        if (item.month > effectiveMonth) effectiveMonth = item.month;
+        names.set(item.uid, item);
+      }
+    });
+  }
+  retired.forEach((item: MonthlyTrafficProfileRef): void => {
+    if (typeof item.uid === 'string' && /^[a-z0-9_-]{1,80}$/i.test(item.uid) &&
+      typeof item.name === 'string' && item.name.length > 0 && item.name.length <= 80) {
+      names.delete(item.uid);
+      names.set(item.uid, { uid: item.uid, name: item.name, month: effectiveMonth });
+    }
+  });
+  // 不支持按名称去重，限制仅为展示元数据大小，不影响账本字节数。
+  return Array.from(names.values()).filter(item => item.month === effectiveMonth).slice(-512);
+}
+
 
 /** 展示行：known=false 表示配置已删除或信息不可用，但仍计入总额。 */
 export interface MonthlyTrafficDisplayRow {
@@ -250,17 +283,13 @@ export function monthlyGapTotals(gaps: MonthlyTrafficGap[]): TrafficCounters {
   return { up: up, down: down };
 }
 
-function shortProfileId(profileId: string): string {
-  return profileId.length > 6 ? '…' + profileId.slice(profileId.length - 6) : profileId;
-}
-
 /**
  * 账本行 union 当前配置：先按配置仓库顺序列出当前配置（未用流量为 0），
  * 再把账本中存在、但当前配置列表里没有的行追加为 known=false 的占位行。
  * 已删除配置的行与字节仍参与总额，不会因删除配置而消失。
  */
 export function monthlyTrafficDisplayRows(rows: MonthlyProfileTraffic[], profiles: MonthlyTrafficProfileRef[],
-  unknownLabel: string): MonthlyTrafficDisplayRow[] {
+  unknownLabel: string, retired: MonthlyTrafficProfileRef[] = [], deletedSuffix: string = ''): MonthlyTrafficDisplayRow[] {
   const bytes: Map<string, MonthlyProfileTraffic> = new Map<string, MonthlyProfileTraffic>();
   rows.forEach((row: MonthlyProfileTraffic): void => {
     bytes.set(row.profileId, copyRow(row));
@@ -280,6 +309,13 @@ export function monthlyTrafficDisplayRows(rows: MonthlyProfileTraffic[], profile
     });
   });
   const missing: MonthlyTrafficDisplayRow[] = [];
+  const retiredNames: Map<string, string> = new Map();
+  if (Array.isArray(retired)) {
+    retired.forEach((item: MonthlyTrafficProfileRef) => {
+      if (item && typeof item.uid === 'string' && typeof item.name === 'string' &&
+        item.name.length > 0 && item.name.length <= 80) retiredNames.set(item.uid, item.name);
+    });
+  }
   rows.forEach((row: MonthlyProfileTraffic): void => {
     if (known.has(row.profileId)) {
       return;
@@ -287,7 +323,7 @@ export function monthlyTrafficDisplayRows(rows: MonthlyProfileTraffic[], profile
     known.add(row.profileId);
     missing.push({
       profileId: row.profileId,
-      name: unknownLabel + ' · ' + shortProfileId(row.profileId),
+      name: retiredNames.has(row.profileId) ? (retiredNames.get(row.profileId) ?? '') + deletedSuffix : '',
       known: false, upload: row.upload, download: row.download
     });
   });
@@ -301,7 +337,11 @@ export function monthlyTrafficDisplayRows(rows: MonthlyProfileTraffic[], profile
     }
     return a.profileId > b.profileId ? 1 : 0;
   });
+  let unnamed = 0;
+  const unnamedCount = missing.filter((item: MonthlyTrafficDisplayRow) => item.name.length === 0).length;
   missing.forEach((row: MonthlyTrafficDisplayRow): void => {
+    // 历史版本没有保存名称：使用普通标签，多个无名记录才加序号，不展示内部 ID。
+    if (row.name.length === 0) row.name = unknownLabel + (unnamedCount > 1 ? ' ' + String(++unnamed) : '');
     display.push(row);
   });
   return display;

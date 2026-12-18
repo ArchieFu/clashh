@@ -127,20 +127,19 @@ export class TrafficViewModel {
 
   /** 启动订阅（引用计数，账本与会话保留，会话不丢失） */
   start(context: common.Context): void {
-    if (!this.listener) {
-      this.listener = (s: SessionTrafficState) => {
-        this.onStateChange?.(toPageState(s));
-      };
-    }
+    if (this.listener !== null) return;
+    this.listener = (s: SessionTrafficState) => {
+      this.onStateChange?.(toPageState(s));
+    };
     this.service.subscribe(this.listener);
     this.service.start(context);
   }
 
   /** 停止订阅（只减引用计数，不丢会话） */
   stop(): void {
-    if (this.listener) {
-      this.service.unsubscribe(this.listener);
-    }
+    if (this.listener === null) return;
+    this.service.unsubscribe(this.listener);
+    this.listener = null;
     this.service.stop();
   }
 

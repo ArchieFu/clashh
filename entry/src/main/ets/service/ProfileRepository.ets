@@ -3,18 +3,34 @@ import { util } from '@kit.ArkTS';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { http } from '@kit.NetworkKit';
-import { I18n, Profile, ProfileType } from 'proxy_core';
+import { I18n, Profile, ProfileType, SubscriptionInfo } from 'proxy_core';
 import { convertShareLinks, isShareLinkPayload, ShareLinkResult } from './ShareLinkParser';
 import {
-  checkDownloadSize, inspectConfigContent, inspectSubscriptionUrl, parseContentLength, planIndexRecovery,
+  checkDownloadSize, inspectConfigContent, inspectIndexContent, inspectSubscriptionUrl, parseContentLength, planIndexRecovery, subscriptionResponseIssue,
   RecoveredProfile
 } from './ProfileInput';
+import { ProfileOperationQueue, parseSubscriptionQuota, shouldCheckSubscription } from './SubscriptionPolicy';
+import { ensureCoreProfile, awaitWarmUp, resetWarmUp } from './CoreSession';
+import { isProfileRestoreInProgress, beginProfileRestore, endProfileRestore } from './BackupRestoreGate';
+import { VpnControlService } from './VpnControlService';
+import { VpnSessionStore } from './VpnSessionStore';
+import { isOwnVpnActive } from './VpnNetworkStatus';
 import { sanitizeLogPayload } from './DiagSanitize';
+import { validBackupProfile } from './BackupFormat';
+import { tryAcquireProfileLease, ownsProfileLease, releaseProfileLease } from './ProfileOperationLease';
+import { RetiredTrafficProfile, recordRetiredTrafficProfiles } from './MonthlyTrafficRecorder';
 
 export interface ProfileStoreData {
   profiles: Profile[];
   current: string;
+  retiredTrafficProfiles?: RetiredTrafficProfile[];
 }
+
+export interface ProfilePresentationData { store: ProfileStoreData; rescueUids: string[]; cleanupUids: string[]; }
+
+export interface ProfileBackupEntry { profile: Profile; content: string; }
+export interface ProfileBackupSnapshot { current: string; entries: ProfileBackupEntry[]; }
+const profileQueue = new ProfileOperationQueue();
 
 const MAX_CONFIG_SIZE = 10 * 1024 * 1024;
 /** 索引只存元数据，超过这个大小按损坏处理，避免损坏文件把内存撑爆。 */
@@ -27,6 +43,7 @@ const MAX_INDEX_FILE_SIZE = 1024 * 1024;
  */
 export class ProfileRepository {
   private context: common.Context;
+  private downloadedQuota: SubscriptionInfo | undefined = undefined;
   private profilesDir: string;
   private indexPath: string;
   private tempIndexPath: string;
@@ -46,6 +63,254 @@ export class ProfileRepository {
     this.corruptIndexPath = `${this.profilesDir}/index.json.corrupt`;
   }
 
+  async list(): Promise<ProfileStoreData> {
+    return profileQueue.run(async (): Promise<ProfileStoreData> => {
+      return this.listInternal();
+    });
+  }
+
+  /** 展示救援状态必须读取磁盘，不能依赖可能未能保存的 lastCheckResult。 */
+  async listForPresentation(): Promise<ProfilePresentationData> {
+    return profileQueue.run(async (): Promise<ProfilePresentationData> => {
+      const store = await this.listInternal();
+      const rescueUids: string[] = [];
+      const cleanupUids: string[] = [];
+      for (const profile of store.profiles) {
+        if (await this.exists(this.profilePath(profile.uid) + '.last-good')) {
+          if (await this.isCommittedSnapshot(profile)) cleanupUids.push(profile.uid);
+          else rescueUids.push(profile.uid);
+        }
+      }
+      return { store, rescueUids, cleanupUids };
+    });
+  }
+
+  /** 同进程所有配置写入和 VPN 启动共用非等待租约，队列内绝不等待另一租约。 */
+  private async withMutation<T>(operation: (token: number) => Promise<T>, callerToken: number = 0): Promise<T> {
+    const token = callerToken || tryAcquireProfileLease();
+    if (!token || !ownsProfileLease(token)) throw new Error(I18n.t('subscription_operation_busy'));
+    try { return await operation(token); }
+    finally { if (!callerToken) releaseProfileLease(token); }
+  }
+
+  private async isCommittedSnapshot(profile: Profile): Promise<boolean> {
+    if (!profile.updateCommitId || !/^[a-z0-9_-]{1,100}$/i.test(profile.updateCommitId)) return false;
+    try {
+      const path = this.profilePath(profile.uid);
+      if (await fileIo.readText(path + '.last-good.commit') !== profile.updateCommitId) return false;
+      const expected = await this.readTextIfExists(path + '.last-good.applied', MAX_CONFIG_SIZE);
+      const actual = await this.readTextIfExists(path, MAX_CONFIG_SIZE);
+      return expected !== undefined && actual !== undefined && actual === expected &&
+        inspectConfigContent(actual).valid;
+    } catch (_) { return false; }
+  }
+
+  private async clearCommittedSnapshot(profile: Profile): Promise<void> {
+    if (!(await this.isCommittedSnapshot(profile))) throw new Error(I18n.t('subscription_rescue_required'));
+    const path = this.profilePath(profile.uid) + '.last-good';
+    if (await this.exists(path)) await fileIo.unlink(path);
+    if (await this.exists(path)) throw new Error(I18n.t('subscription_cleanup_failed'));
+    // 副本删除后只余提交标记和新正文校验副本；即使辅助文件清理失败也不会变成救援状态。
+    await this.removeQuietly(path + '.commit');
+    await this.removeQuietly(path + '.applied');
+  }
+
+  async cleanupLastGood(uid: string): Promise<void> {
+    return profileQueue.run(async (): Promise<void> => {
+      return this.withMutation(async (): Promise<void> => {
+        const store = await this.listInternal();
+        const profile = store.profiles.find((item: Profile) => item.uid === uid);
+        if (!profile) throw new Error(I18n.t('profile_repo_not_found'));
+        try { await this.clearCommittedSnapshot(profile); }
+        catch (_) { throw new Error(I18n.t('subscription_cleanup_failed')); }
+      });
+    });
+  }
+
+  private async assertRescueOffline(): Promise<void> {
+    if (VpnControlService.isConnecting() || await isOwnVpnActive() !== false ||
+      (await new VpnSessionStore(this.context).read()).desired) {
+      throw new Error(I18n.t('backup_requires_offline'));
+    }
+  }
+
+  /** 用户确认救援后取消已掉线的自动重连意图；持久化失败时绝不修改配置。 */
+  private async prepareRescueOffline(): Promise<void> {
+    if (VpnControlService.isConnecting() || await isOwnVpnActive() !== false) {
+      throw new Error(I18n.t('backup_requires_offline'));
+    }
+    const session = new VpnSessionStore(this.context);
+    if ((await session.read()).desired) {
+      try {
+        await session.write({ desired: false, profileId: '' });
+        if ((await session.read()).desired) throw new Error('intent-not-cleared');
+      } catch (_) {
+        throw new Error(I18n.t('subscription_rescue_failed'));
+      }
+    }
+    await this.assertRescueOffline();
+  }
+
+  /** 显式恢复救援快照：从不启动 TUN，任何验证失败都保留快照以便重试。 */
+  async recoverLastGood(uid: string): Promise<void> {
+    if (!beginProfileRestore()) throw new Error(I18n.t('backup_busy'));
+    try {
+      await VpnControlService.waitForProfileRestoreIdle();
+      await awaitWarmUp();
+      await this.prepareRescueOffline();
+      await profileQueue.run(async (): Promise<void> => {
+        await this.assertRescueOffline();
+        const store = await this.listInternal();
+        const profile = store.profiles.find((item: Profile) => item.uid === uid);
+        if (!profile || !/^[a-z0-9][a-z0-9_-]{0,79}$/i.test(uid)) {
+          throw new Error(I18n.t('profile_repo_not_found'));
+        }
+        if (await this.isCommittedSnapshot(profile)) throw new Error(I18n.t('subscription_cleanup_required'));
+        const lastGood = this.profilePath(uid) + '.last-good';
+        const previous = await this.readTextIfExists(lastGood, MAX_CONFIG_SIZE);
+        if (previous === undefined || !inspectConfigContent(previous).valid) {
+          throw new Error(I18n.t('subscription_rescue_missing'));
+        }
+        let previewTouched = false;
+        try {
+          await this.writeProfileContent(uid, previous, true);
+          if (await fileIo.readText(this.profilePath(uid)) !== previous) {
+            throw new Error(I18n.t('subscription_rescue_failed'));
+          }
+          await this.assertRescueOffline();
+          previewTouched = true;
+          await ensureCoreProfile(this.context as common.UIAbilityContext, uid, true, true);
+          // 验证非当前配置不能暗中改变用户当前选择的内核预览。
+          if (store.current.length > 0 && store.current !== uid) {
+            await ensureCoreProfile(this.context as common.UIAbilityContext, store.current, true, true);
+          }
+          await this.assertRescueOffline();
+          profile.lastCheckResult = 'failed-retained';
+          profile.updateCommitId = undefined;
+          await this.saveIndex(store);
+          // 恢复被确认、索引提交后才删除唯一快照；删除失败仍保持受保护并可重试。
+          await fileIo.unlink(lastGood);
+          if (await this.exists(lastGood)) throw new Error(I18n.t('subscription_rescue_failed'));
+          await this.removeQuietly(lastGood + '.commit');
+          await this.removeQuietly(lastGood + '.applied');
+          resetWarmUp();
+        } catch (_) {
+          if (previewTouched && store.current.length > 0 && store.current !== uid) {
+            try {
+              await ensureCoreProfile(this.context as common.UIAbilityContext, store.current, true, true);
+            } catch (_) { /* 快照仍保留；下一次恢复会重新验证。 */ }
+          }
+          throw new Error(I18n.t('subscription_rescue_failed'));
+        }
+      });
+    } finally { endProfileRestore(); }
+  }
+
+  async importFromUrl(url: string, allowInsecureHttp: boolean = false): Promise<Profile> {
+    return profileQueue.run(async (): Promise<Profile> => {
+      return this.withMutation(async (leaseToken: number): Promise<Profile> => {
+      if (isProfileRestoreInProgress()) throw new Error(I18n.t('backup_requires_offline'));
+      return this.importFromUrlInternal(url, allowInsecureHttp);
+
+      });
+    });
+  }
+
+  async importFromShareLinks(raw: string): Promise<Profile> {
+    return profileQueue.run(async (): Promise<Profile> => {
+      return this.withMutation(async (leaseToken: number): Promise<Profile> => {
+      if (isProfileRestoreInProgress()) throw new Error(I18n.t('backup_requires_offline'));
+      return this.importFromShareLinksInternal(raw);
+
+      });
+    });
+  }
+
+  async importFromFile(uri: string): Promise<Profile> {
+    return profileQueue.run(async (): Promise<Profile> => {
+      return this.withMutation(async (leaseToken: number): Promise<Profile> => {
+      if (isProfileRestoreInProgress()) throw new Error(I18n.t('backup_requires_offline'));
+      return this.importFromFileInternal(uri);
+
+      });
+    });
+  }
+
+  async setCurrent(uid: string, leaseToken: number = 0): Promise<void> {
+    return profileQueue.run(async (): Promise<void> => {
+      return this.withMutation(async (leaseToken: number): Promise<void> => {
+      if (isProfileRestoreInProgress()) throw new Error(I18n.t('backup_requires_offline'));
+      const state = await this.listInternal();
+      const selected = state.profiles.find((item: Profile) => item.uid === uid);
+      if (selected && await this.exists(this.profilePath(uid) + '.last-good') &&
+        !(await this.isCommittedSnapshot(selected))) throw new Error(I18n.t('subscription_rescue_required'));
+      return this.setCurrentInternal(uid);
+
+      }, leaseToken);
+    });
+  }
+
+  async updateMetadata(uid: string, name: string, url: string, desc: string,
+    allowInsecureHttp: boolean = false): Promise<Profile> {
+    return profileQueue.run(async (): Promise<Profile> => {
+      return this.withMutation(async (leaseToken: number): Promise<Profile> => {
+      if (isProfileRestoreInProgress()) throw new Error(I18n.t('backup_requires_offline'));
+      return this.updateMetadataInternal(uid, name, url, desc, allowInsecureHttp);
+
+      });
+    });
+  }
+
+  /** 只提交置顶元数据；与更新/恢复共用写边界，不切换当前配置或加载内核。 */
+  async setPinned(uid: string, pinned: boolean): Promise<void> {
+    return profileQueue.run(async (): Promise<void> => {
+      return this.withMutation(async (): Promise<void> => {
+        if (isProfileRestoreInProgress()) throw new Error(I18n.t('backup_requires_offline'));
+        const state = await this.listInternal();
+        const profile = state.profiles.find((item: Profile): boolean => item.uid === uid);
+        if (!profile) throw new Error(I18n.t('profile_repo_not_found'));
+        // 单调递增，避免同一毫秒连续置顶时排序不确定；不动 updated/检查时间。
+        let latest = state.profiles.reduce((value: number, item: Profile): number =>
+          Math.max(value, item.pinnedAt ?? 0), 0);
+        if (pinned && latest >= 8640000000000000) {
+          // 旧备份可含时间上界：在同一事务压缩顺序，保持相对次序并为新置顶留空间。
+          const pins = state.profiles.filter((item: Profile): boolean => (item.pinnedAt ?? 0) > 0);
+          pins.sort((a: Profile, b: Profile): number => (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0));
+          pins.forEach((item: Profile, index: number): void => { item.pinnedAt = pins.length - index; });
+          latest = pins.length;
+        }
+        profile.pinnedAt = pinned ? Math.min(8640000000000000, Math.max(Date.now(), latest + 1)) : 0;
+        await this.saveIndex(state);
+      });
+    });
+  }
+
+  async setProxySelection(uid: string, groupName: string, proxyName: string): Promise<void> {
+    return profileQueue.run(async (): Promise<void> => {
+      return this.withMutation(async (leaseToken: number): Promise<void> => {
+      if (isProfileRestoreInProgress()) throw new Error(I18n.t('backup_requires_offline'));
+      return this.setProxySelectionInternal(uid, groupName, proxyName);
+
+      });
+    });
+  }
+
+  async delete(profile: Profile): Promise<void> {
+    return profileQueue.run(async (): Promise<void> => {
+      return this.withMutation(async (leaseToken: number): Promise<void> => {
+      if (isProfileRestoreInProgress()) throw new Error(I18n.t('backup_requires_offline'));
+      if (await this.exists(this.profilePath(profile.uid) + '.last-good')) {
+        const state = await this.listInternal();
+        const actual = state.profiles.find((item: Profile) => item.uid === profile.uid);
+        throw new Error(I18n.t(actual && await this.isCommittedSnapshot(actual)
+          ? 'subscription_cleanup_required' : 'subscription_rescue_required'));
+      }
+      return this.deleteInternal(profile);
+
+      });
+    });
+  }
+
   /** 取走一次索引降级提示（页面用来提示用户，不重复弹出）。 */
   takeIndexWarning(): string {
     const warning = this.lastIndexWarning;
@@ -53,15 +318,53 @@ export class ProfileRepository {
     return warning;
   }
 
-  async list(): Promise<ProfileStoreData> {
+  private async listInternal(): Promise<ProfileStoreData> {
     await this.ensureDirectory();
     const indexText = await this.readTextIfExists(this.indexPath, MAX_INDEX_FILE_SIZE);
     const backupText = await this.readTextIfExists(this.backupIndexPath, MAX_INDEX_FILE_SIZE);
+    // 恢复日志损坏不能阻断原索引的降级恢复；所有权不明确时保留正文。
+    const pendingPath = this.profilesDir + '/restore.pending';
+    if (await this.exists(pendingPath)) {
+      const pendingText = await this.readTextIfExists(pendingPath, MAX_INDEX_FILE_SIZE);
+      let pending: string[] | undefined = undefined;
+      try {
+        const parsed = JSON.parse(pendingText ?? 'null') as string[] | null;
+        if (Array.isArray(parsed) && parsed.length <= 128 &&
+          parsed.every((uid: string): boolean => typeof uid === 'string' && /^[a-z0-9_-]{1,80}$/i.test(uid))) {
+          pending = parsed;
+        }
+      } catch (_) { /* malformed marker is not authority to delete any file */ }
+      if (pending !== undefined && inspectIndexContent(indexText).valid) {
+        const committed = JSON.parse(indexText ?? '') as ProfileStoreData;
+        for (const uid of pending) {
+          if (!committed.profiles.some((item: Profile) => item.uid === uid)) {
+            await this.removeQuietly(this.profilePath(uid));
+          }
+        }
+        await this.removeQuietly(pendingPath);
+      } else if (pending === undefined) {
+        try { await fileIo.rename(pendingPath, pendingPath + '.corrupt'); }
+        catch (_) { /* keep diagnostics; normal index recovery still proceeds */ }
+      }
+      // A valid pending journal with a damaged primary stays for later reconciliation.
+    }
     const fileNames = await this.listProfileFileNames();
     const plan = planIndexRecovery(indexText, backupText, fileNames);
 
     if (plan.action === 'use-index') {
       const store = JSON.parse(indexText ?? '') as ProfileStoreData;
+      // 升级前删除的记录可能还在原子索引备份中。只按精确 uid 补充缺失名称，
+      // 不用同名猜测、不复活配置、不覆盖已经保存的最后名称。返回的元数据随下次正常索引写入保存。
+      if (backupText !== undefined && inspectIndexContent(backupText).valid) {
+        const backup = JSON.parse(backupText) as ProfileStoreData;
+        const retired = Array.isArray(store.retiredTrafficProfiles) ? store.retiredTrafficProfiles : [];
+        const missing = backup.profiles.filter((item: Profile): boolean =>
+          !store.profiles.some((live: Profile) => live.uid === item.uid) &&
+          !retired.some((record: RetiredTrafficProfile) => record && record.uid === item.uid));
+        if (missing.length > 0) {
+          store.retiredTrafficProfiles = recordRetiredTrafficProfiles(retired, missing, Date.now());
+        }
+      }
       // 旧版本允许“有配置但没有当前配置”，这会让首页和代理页看起来像导入失败。
       // 自动选择第一个有效配置，同时修复已被删除的 current 指针。
       if (this.fixCurrent(store)) {
@@ -94,7 +397,7 @@ export class ProfileRepository {
     return store;
   }
 
-  async importFromUrl(url: string, allowInsecureHttp: boolean = false): Promise<Profile> {
+  private async importFromUrlInternal(url: string, allowInsecureHttp: boolean = false): Promise<Profile> {
     this.ensureSubscriptionUrl(url, allowInsecureHttp);
     const content = await this.download(url);
     const uid = this.newUid();
@@ -104,7 +407,8 @@ export class ProfileRepository {
       name: this.nameFromUrl(url),
       file: `${uid}.yaml`,
       url,
-      updated: Date.now()
+      updated: Date.now(),
+      extra: this.downloadedQuota
     };
     await this.saveNewProfile(profile, content);
     return profile;
@@ -115,7 +419,7 @@ export class ProfileRepository {
    * 链接本身不含订阅地址，转换出的 YAML 按本地配置保存。
    * 任何一条链接无效都会整体失败，不写入半份配置。
    */
-  async importFromShareLinks(raw: string): Promise<Profile> {
+  private async importFromShareLinksInternal(raw: string): Promise<Profile> {
     const result: ShareLinkResult = convertShareLinks(raw);
     const uid = this.newUid();
     const profile: Profile = {
@@ -130,11 +434,11 @@ export class ProfileRepository {
     return profile;
   }
 
-  async importFromFile(uri: string): Promise<Profile> {
+  private async importFromFileInternal(uri: string): Promise<Profile> {
     await this.ensureDirectory();
     // 先读取现有索引，再写入新的 YAML。顺序反过来的话，list() 会在索引尚未写入时
     // 把刚复制进来的文件当成“孤立配置”重建索引，导致同一 uid 出现两条记录。
-    const store = await this.list();
+    const store = await this.listInternal();
     const uid = this.newUid();
     const destination = this.profilePath(uid);
     let source: fileIo.File | undefined = undefined;
@@ -185,33 +489,220 @@ export class ProfileRepository {
     }
   }
 
-  async update(profile: Profile, allowInsecureHttp: boolean = false): Promise<Profile> {
-    if (profile.type !== ProfileType.Remote || !profile.url) {
-      throw new Error(I18n.t('profile_repo_local_no_update'));
-    }
-    // 已确认使用 http 的旧配置在更新时仍需调用方再次确认，不做静默降级。
-    this.ensureSubscriptionUrl(profile.url, allowInsecureHttp);
-    const content = await this.download(profile.url);
-    await this.writeProfileContent(profile.uid, content);
-    const updated: Profile = {
-      uid: profile.uid,
-      type: profile.type,
-      name: profile.name,
-      desc: profile.desc,
-      file: profile.file,
-      url: profile.url,
-      updated: Date.now(),
-      extra: profile.extra,
-      proxySelected: profile.proxySelected
-    };
-    const store = await this.list();
-    store.profiles = store.profiles.map((item: Profile) => item.uid === profile.uid ? updated : item);
-    await this.saveIndex(store);
-    return updated;
+  async update(profile: Profile, allowInsecureHttp: boolean = false, automatic: boolean = false): Promise<Profile> {
+    return profileQueue.run(async (): Promise<Profile> => {
+      return this.withMutation(async (leaseToken: number): Promise<Profile> => {
+      if (isProfileRestoreInProgress()) throw new Error(I18n.t('backup_requires_offline'));
+      const store = await this.listInternal();
+      const current = store.profiles.find((item: Profile) => item.uid === profile.uid);
+      if (!current || current.type !== ProfileType.Remote || !current.url) {
+        throw new Error(I18n.t('profile_repo_local_no_update'));
+      }
+      const subscriptionUrl = inspectSubscriptionUrl(current.url);
+      if (automatic && (current.autoUpdate !== true || !subscriptionUrl.valid || !subscriptionUrl.secure ||
+        !shouldCheckSubscription(current.lastCheckAt, Date.now()))) return current;
+      this.ensureSubscriptionUrl(current.url, allowInsecureHttp);
+      const lastGood = this.profilePath(current.uid) + '.last-good';
+      // 上次恢复未确认（也可能是提交后强杀）的快照不能被下一次下载覆盖。
+      // 没有证明正文与运行状态已经恢复前，保守拒绝本次更新并保留唯一救援副本。
+      if (await this.exists(lastGood)) {
+        if (await this.isCommittedSnapshot(current)) {
+          try { await this.clearCommittedSnapshot(current); }
+          catch (_) { throw new Error(I18n.t('subscription_cleanup_failed')); }
+        } else throw new Error(I18n.t('subscription_rollback_failed'));
+      }
+      const original = JSON.parse(JSON.stringify(current)) as Profile;
+      const previous = await fileIo.readText(this.profilePath(current.uid));
+      const checkedAt = Date.now();
+      let committed = false;
+      let transactionId = '';
+      let writeAttempted = false;
+      let reloadAttempted = false;
+      try {
+        const content = await this.download(current.url);
+        if (isProfileRestoreInProgress()) throw new Error(I18n.t('backup_requires_offline'));
+        const quota = this.downloadedQuota;
+        const unchanged = content === previous;
+        if (!unchanged) {
+          // 本次更新的已知可用正文单独保存，回滚绝不覆写这份快照。
+          transactionId = this.newUid();
+          await this.writeText(lastGood + '.commit', transactionId, true);
+          if (await fileIo.readText(lastGood + '.commit') !== transactionId) throw new Error(I18n.t('subscription_rollback_failed'));
+          // 提交身份还绑定已验证新正文，索引保存的异常窗口也不能误删唯一旧副本。
+          await this.writeText(lastGood + '.applied', content, true);
+          if (await fileIo.readText(lastGood + '.applied') !== content) throw new Error(I18n.t('subscription_rollback_failed'));
+          await this.writeText(lastGood, previous, true);
+          if (await fileIo.readText(lastGood) !== previous) {
+            throw new Error(I18n.t('subscription_rollback_failed'));
+          }
+          writeAttempted = true;
+          await this.writeProfileContent(current.uid, content);
+          if (await fileIo.readText(this.profilePath(current.uid)) !== content) {
+            throw new Error(I18n.t('subscription_rollback_failed'));
+          }
+          if (store.current === current.uid) {
+            reloadAttempted = true;
+            await ensureCoreProfile(this.context as common.UIAbilityContext, current.uid, true, false, leaseToken);
+          }
+        }
+        current.lastCheckAt = checkedAt;
+        current.lastCheckResult = unchanged ? 'unchanged' : 'updated';
+        current.extra = quota;
+        if (!unchanged) current.updated = Date.now();
+        if (transactionId.length > 0) current.updateCommitId = transactionId;
+        await this.saveIndex(store);
+        committed = true;
+        if (transactionId.length > 0) {
+          try { await this.clearCommittedSnapshot(current); }
+          catch (_) { /* 已提交内容绝不回滚：展示层由磁盘+提交身份显示清理待处理。 */ }
+        }
+        return current;
+      } catch (error) {
+        if (committed) throw error as Error;
+        // 文件写入可能已 unlink 旧正文后抛错，不能靠“函数返回成功”判断是否修改过。
+        let restored = true;
+        if (writeAttempted) {
+          let bytesRetained = false;
+          try { bytesRetained = await fileIo.readText(this.profilePath(current.uid)) === previous; }
+          catch (_) { /* 缺失或不可读时必须进入恢复，不能声称原文件仍在。 */ }
+          if (!bytesRetained) {
+            try { await this.writeProfileContent(current.uid, previous, true); }
+            catch (_) { /* 最终以实际正文核验，不以写入调用返回值推断。 */ }
+          }
+          try { restored = await fileIo.readText(this.profilePath(current.uid)) === previous; }
+          catch (_) { restored = false; }
+          if (restored && reloadAttempted && store.current === current.uid) {
+            try { await ensureCoreProfile(this.context as common.UIAbilityContext, current.uid, true, false, leaseToken); }
+            catch (_) { restored = false; }
+          }
+        }
+        original.lastCheckAt = checkedAt;
+        original.lastCheckResult = restored ? 'failed-retained' : 'rollback-failed';
+        store.profiles = store.profiles.map((item: Profile) => item.uid === current.uid ? original : item);
+        try { await this.saveIndex(store); } catch { restored = false; }
+        if (restored) {
+          await this.removeQuietly(lastGood);
+          if (!(await this.exists(lastGood))) {
+            await this.removeQuietly(lastGood + '.commit');
+            await this.removeQuietly(lastGood + '.applied');
+          }
+        }
+        throw new Error(I18n.t(restored ? 'subscription_failed_retained' : 'subscription_rollback_failed'));
+      }
+
+      });
+    });
   }
 
-  async setCurrent(uid: string): Promise<void> {
-    const store = await this.list();
+  async setAutomatic(uid: string, enabled: boolean): Promise<void> {
+    return profileQueue.run(async (): Promise<void> => {
+      return this.withMutation(async (leaseToken: number): Promise<void> => {
+      if (isProfileRestoreInProgress()) throw new Error(I18n.t('backup_requires_offline'));
+      const store = await this.listInternal();
+      const item = store.profiles.find((value: Profile) => value.uid === uid);
+      if (!item || item.type !== ProfileType.Remote) {
+        throw new Error(I18n.t('profile_repo_local_no_update'));
+      }
+      const url = inspectSubscriptionUrl(item.url ?? '');
+      if (enabled && (!url.valid || !url.secure)) {
+        throw new Error(I18n.t('subscription_https_required'));
+      }
+      item.autoUpdate = enabled;
+      await this.saveIndex(store);
+
+      });
+    });
+  }
+
+  async snapshotForBackup(maxTotalBytes: number): Promise<ProfileBackupSnapshot> {
+    return profileQueue.run(async (): Promise<ProfileBackupSnapshot> => {
+      const store = await this.listInternal();
+      const entries: ProfileBackupEntry[] = [];
+      let total = 0;
+      for (const profile of store.profiles) {
+        const stat = await fileIo.stat(this.profilePath(profile.uid));
+        total += stat.size;
+        if (stat.size > MAX_CONFIG_SIZE || total > maxTotalBytes) throw new Error(I18n.t('profile_repo_too_large'));
+        entries.push({ profile: JSON.parse(JSON.stringify(profile)) as Profile,
+          content: await fileIo.readText(this.profilePath(profile.uid)) });
+      }
+      return { current: store.current, entries };
+    });
+  }
+
+  async restoreFromBackup(snapshot: ProfileBackupSnapshot, replace: boolean,
+    beforeCommit?: () => Promise<void>): Promise<void> {
+    return profileQueue.run(async (): Promise<void> => {
+      if (!isProfileRestoreInProgress()) throw new Error(I18n.t('backup_requires_offline'));
+      if (!snapshot || !Array.isArray(snapshot.entries) || snapshot.entries.length === 0 ||
+        snapshot.entries.length > 128) throw new Error(I18n.t('backup_invalid'));
+      const previous = await this.listInternal();
+      if (replace) {
+        for (const old of previous.profiles) {
+          if (await this.exists(this.profilePath(old.uid) + '.last-good')) {
+            throw new Error(I18n.t(await this.isCommittedSnapshot(old) ? 'subscription_cleanup_required' : 'subscription_rescue_required'));
+          }
+        }
+      }
+      const next: ProfileStoreData = { current: replace ? '' : previous.current,
+        profiles: replace ? [] : previous.profiles.slice() };
+      if (replace) {
+        next.retiredTrafficProfiles = recordRetiredTrafficProfiles(previous.retiredTrafficProfiles,
+          previous.profiles, Date.now());
+      } else if (previous.retiredTrafficProfiles !== undefined) {
+        next.retiredTrafficProfiles = previous.retiredTrafficProfiles;
+      }
+      const staged: string[] = [];
+      const seen = new Set<string>();
+      let total = 0;
+      try {
+        for (const entry of snapshot.entries) {
+          const p = entry.profile;
+          if (!validBackupProfile(p)) throw new Error(I18n.t('backup_invalid'));
+          if (!p || typeof p.uid !== 'string' || seen.has(p.uid) || typeof p.name !== 'string' ||
+            p.name.length === 0 || p.name.length > 80 || typeof entry.content !== 'string' ||
+            (p.type !== ProfileType.Remote && p.type !== ProfileType.Local)) throw new Error(I18n.t('backup_invalid'));
+          seen.add(p.uid);
+          const size = new util.TextEncoder().encodeInto(entry.content).byteLength;
+          total += size;
+          if (size > MAX_CONFIG_SIZE || total > 24 * 1024 * 1024) throw new Error(I18n.t('profile_repo_too_large'));
+          const content = this.normalizeSubscription(entry.content);
+          const uid = this.newUid();
+          const imported: Profile = { uid, name: p.name, type: p.type, file: uid + '.yaml',
+            url: p.type === ProfileType.Remote ? p.url : undefined, desc: p.desc,
+            updated: p.updated, pinnedAt: p.pinnedAt, proxySelected: p.proxySelected, extra: p.extra, autoUpdate: false };
+          if (imported.type === ProfileType.Remote) this.ensureSubscriptionUrl(imported.url ?? '', true);
+          staged.push(uid);
+          await this.writeText(this.profilesDir + '/restore.pending', JSON.stringify(staged), true);
+          await this.writeProfileContent(uid, content);
+          next.profiles.push(imported);
+          if (!next.current && p.uid === snapshot.current) next.current = uid;
+        }
+        if (!next.current) next.current = next.profiles[0].uid;
+        if (beforeCommit) await beforeCommit();
+        await this.saveIndex(next);
+      } catch (error) {
+        for (const uid of staged) await this.removeQuietly(this.profilePath(uid));
+        await this.removeQuietly(this.profilesDir + '/restore.pending');
+        throw error as Error;
+      }
+      await this.removeQuietly(this.profilesDir + '/restore.pending');
+      // 旧正文仅在新索引提交后清理；回收前先移为非 YAML，损坏索引重建也不复活。
+      if (replace) {
+        for (const old of previous.profiles) {
+          const path = this.profilePath(old.uid);
+          if (await this.exists(path)) {
+            try { await fileIo.rename(path, path + '.retired'); } catch (_) { /* retain old data if cleanup unavailable */ }
+            await this.removeQuietly(path + '.retired');
+          }
+        }
+        try { await this.writeText(this.backupIndexPath, JSON.stringify(next), true); } catch (_) { /* main index committed */ }
+      }
+    });
+  }
+
+  private async setCurrentInternal(uid: string): Promise<void> {
+    const store = await this.listInternal();
     if (!store.profiles.some((profile: Profile) => profile.uid === uid)) {
       throw new Error(I18n.t('profile_repo_not_found'));
     }
@@ -220,7 +711,7 @@ export class ProfileRepository {
   }
 
   /** 编辑配置元数据。远程配置可同时修改订阅地址，本地配置只修改名称与备注。 */
-  async updateMetadata(uid: string, name: string, url: string, desc: string,
+  private async updateMetadataInternal(uid: string, name: string, url: string, desc: string,
     allowInsecureHttp: boolean = false): Promise<Profile> {
     const normalizedName = name.trim();
     const normalizedUrl = url.trim();
@@ -235,7 +726,7 @@ export class ProfileRepository {
       throw new Error(I18n.t('profile_repo_desc_too_long'));
     }
 
-    const store = await this.list();
+    const store = await this.listInternal();
     const profile = store.profiles.find((item: Profile) => item.uid === uid);
     if (!profile) {
       throw new Error(I18n.t('profile_repo_not_found'));
@@ -245,6 +736,9 @@ export class ProfileRepository {
     }
 
     const updated: Profile = {
+      autoUpdate: normalizedUrl === profile.url ? profile.autoUpdate : false,
+      lastCheckAt: normalizedUrl === profile.url ? profile.lastCheckAt : undefined,
+      lastCheckResult: normalizedUrl === profile.url ? profile.lastCheckResult : undefined,
       uid: profile.uid,
       type: profile.type,
       name: normalizedName,
@@ -252,8 +746,9 @@ export class ProfileRepository {
       file: profile.file,
       url: profile.type === ProfileType.Remote ? normalizedUrl : profile.url,
       updated: profile.updated,
-      extra: profile.extra,
-      proxySelected: profile.proxySelected
+      extra: normalizedUrl === profile.url ? profile.extra : undefined,
+      proxySelected: profile.proxySelected,
+      updateCommitId: profile.updateCommitId
     };
     store.profiles = store.profiles.map((item: Profile) => item.uid === uid ? updated : item);
     await this.saveIndex(store);
@@ -261,8 +756,8 @@ export class ProfileRepository {
   }
 
   /** 保存某个配置中代理组的节点选择，防止重载配置时回到默认节点。 */
-  async setProxySelection(uid: string, groupName: string, proxyName: string): Promise<void> {
-    const store = await this.list();
+  private async setProxySelectionInternal(uid: string, groupName: string, proxyName: string): Promise<void> {
+    const store = await this.listInternal();
     const profile = store.profiles.find((item: Profile) => item.uid === uid);
     if (!profile) {
       throw new Error(I18n.t('profile_repo_not_found'));
@@ -273,8 +768,11 @@ export class ProfileRepository {
     await this.saveIndex(store);
   }
 
-  async delete(profile: Profile): Promise<void> {
-    const store = await this.list();
+  private async deleteInternal(profile: Profile): Promise<void> {
+    const store = await this.listInternal();
+    // 以仓库最新名称为准，不使用可能已改名的 UI 旧对象。
+    const removed = store.profiles.filter((item: Profile) => item.uid === profile.uid);
+    store.retiredTrafficProfiles = recordRetiredTrafficProfiles(store.retiredTrafficProfiles, removed, Date.now());
     store.profiles = store.profiles.filter((item: Profile) => item.uid !== profile.uid);
     if (store.current === profile.uid) {
       store.current = store.profiles.length > 0 ? store.profiles[0].uid : '';
@@ -294,7 +792,7 @@ export class ProfileRepository {
   private async saveNewProfile(profile: Profile, content: string): Promise<void> {
     await this.ensureDirectory();
     // 同样先读索引再写 YAML：避免 list() 把尚未登记的新文件当成孤立配置重建索引。
-    const store = await this.list();
+    const store = await this.listInternal();
     await this.writeProfileContent(profile.uid, content);
     store.profiles.push(profile);
     if (store.current.length === 0) {
@@ -307,19 +805,19 @@ export class ProfileRepository {
    * 原子写入配置正文：临时文件 + fsync + 备份 + rename。
    * 订阅更新失败时保留旧 YAML，避免 TRUNC 覆盖后留下半份配置。
    */
-  private async writeProfileContent(uid: string, content: string): Promise<void> {
+  private async writeProfileContent(uid: string, content: string, restoring: boolean = false): Promise<void> {
     const target = this.profilePath(uid);
     const temporary = `${target}.tmp`;
-    const backup = `${target}.bak`;
+    const backup = restoring ? `${target}.last-good` : `${target}.bak`;
     let targetUnlinked = false;
     try {
       await this.writeText(temporary, content, true);
-      if (await this.exists(target)) {
+      if (!restoring && await this.exists(target)) {
         try {
           await fileIo.copyFile(target, backup);
         } catch (backupError) {
-          // 备份失败不阻断更新：旧文件仍在，rename 成功后才替换。
-          console.warn('[ProfileRepository] 备份配置文件失败: ' + (backupError as Error).message);
+          // 无法创建回退副本时禁止进入破坏性的 unlink 回退。
+          throw backupError as Error;
         }
       }
       try {
@@ -327,6 +825,9 @@ export class ProfileRepository {
       } catch (renameError) {
         if ((renameError as BusinessError).code !== 13900015) {
           throw renameError as Error;
+        }
+        if (await this.exists(target) && !(await this.exists(backup))) {
+          throw new Error(I18n.t('subscription_rollback_failed'));
         }
         try {
           await fileIo.unlink(target);
@@ -355,6 +856,7 @@ export class ProfileRepository {
    * 不把完整响应读进内存后再判断大小；错误信息不包含带凭据或 token 的 URL。
    */
   private async download(url: string): Promise<string> {
+    this.downloadedQuota = undefined;
     const request = http.createHttp();
     const chunks: ArrayBuffer[] = [];
     let receivedBytes = 0;
@@ -362,6 +864,10 @@ export class ProfileRepository {
     let content = '';
     try {
       request.on('headersReceive', (header: Object) => {
+        const quota = parseSubscriptionQuota(header);
+        this.downloadedQuota = quota === undefined ? undefined : {
+          upload: quota.upload, download: quota.download, total: quota.total, expire: quota.expire
+        };
         if (sizeProblem.length > 0) {
           return;
         }
@@ -407,6 +913,12 @@ export class ProfileRepository {
         throw new Error(sizeProblem);
       }
       const detail = this.safeErrorMessage(error);
+      // 网络层超时不是订阅格式错误；在本地化提示中区分两者，不暴露订阅地址。
+      const rawMessage = ((error as Error).message ?? '').toLowerCase();
+      if (rawMessage.includes('timeout') || rawMessage.includes('timed out')) {
+        console.error('[ProfileRepository] 订阅下载超时');
+        throw new Error(I18n.t('profile_repo_download_timeout'));
+      }
       console.error('[ProfileRepository] 订阅下载失败: ' + detail);
       throw new Error(I18n.t('profile_repo_download_failed', detail));
     } finally {
@@ -449,6 +961,8 @@ export class ProfileRepository {
     if (isShareLinkPayload(content)) {
       return convertShareLinks(content).yaml;
     }
+    const responseIssue = subscriptionResponseIssue(content);
+    if (responseIssue.length > 0) throw new Error(responseIssue);
     this.validateConfigContent(content);
     return content;
   }
@@ -492,6 +1006,10 @@ export class ProfileRepository {
    */
   private async saveIndex(store: ProfileStoreData): Promise<void> {
     const content = JSON.stringify(store);
+    if (new util.TextEncoder().encodeInto(content).byteLength > MAX_INDEX_FILE_SIZE) {
+      throw new Error(I18n.t('profile_repo_too_large'));
+    }
+    let indexRemoved = false;
     try {
       await this.writeText(this.tempIndexPath, content, true);
       if (await this.exists(this.indexPath)) {
@@ -499,7 +1017,7 @@ export class ProfileRepository {
           await fileIo.copyFile(this.indexPath, this.backupIndexPath);
         } catch (backupError) {
           // 备份失败不阻断保存：旧索引还在，下次成功保存会重新生成备份。
-          console.warn('[ProfileRepository] 备份配置索引失败: ' + (backupError as Error).message);
+          throw backupError as Error;
         }
       }
       try {
@@ -513,10 +1031,14 @@ export class ProfileRepository {
         }
         if (await this.exists(this.indexPath)) {
           await fileIo.unlink(this.indexPath);
+          indexRemoved = true;
         }
         await fileIo.rename(this.tempIndexPath, this.indexPath);
       }
     } catch (error) {
+      if (indexRemoved && await this.exists(this.backupIndexPath)) {
+        try { await fileIo.copyFile(this.backupIndexPath, this.indexPath); } catch (_) { /* startup recovery retains backup */ }
+      }
       console.error('[ProfileRepository] 保存配置索引失败: ' + (error as Error).message);
       await this.removeQuietly(this.tempIndexPath);
       throw new Error(I18n.t('profile_repo_index_save_failed'));

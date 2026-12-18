@@ -19,7 +19,7 @@ export interface NodeView {
 }
 
 interface DelayHistory {
-  time: number;
+  time: number | string;
   delay: number;
 }
 
@@ -33,6 +33,7 @@ export interface ProxyStatus {
 
 interface ProxiesResponse {
   proxies?: Record<string, ProxyStatus>;
+  mode?: string;
 }
 
 interface ConfigEntry {
@@ -51,74 +52,83 @@ const BUILTIN_TYPES: Record<string, string> = {
   'COMPATIBLE': 'Compatible'
 };
 
-/** 沿代理组引用关系解析出真实出口节点（与 HomeViewModel.findCurrentNode 同源）。 */
+/** 有成员或当前选择的条目是代理组，而不是节点。 */
+function isGroup(proxy: ProxyStatus | undefined): boolean {
+  return proxy !== undefined && (Array.isArray(proxy.all) || proxy.now !== undefined);
+}
+
+/** 沿真实选择递归解析；循环、空组或未知名称不当作真实节点。 */
 function resolveNode(proxyMap: Record<string, ProxyStatus>, name: string, visited: Set<string>): string {
-  if (visited.has(name)) {
-    return name;
-  }
+  if (visited.has(name)) return '';
   visited.add(name);
   const proxy = proxyMap[name];
-  return proxy?.now ? resolveNode(proxyMap, proxy.now, visited) : name;
+  if (proxy === undefined) return BUILTIN_TYPES[name] !== undefined ? name : '';
+  if (!isGroup(proxy)) return name;
+  return proxy.now ? resolveNode(proxyMap, proxy.now, visited) : '';
+}
+
+/** 展开所有嵌套成员，去重，且忽略内置策略与未解析的组名。 */
+function collectLeafNames(proxyMap: Record<string, ProxyStatus>, names: string[]): string[] {
+  const visited: Set<string> = new Set();
+  const result: string[] = [];
+  const pending: string[] = names.slice().reverse();
+  while (pending.length > 0) {
+    const name = pending.pop() ?? '';
+    if (visited.has(name)) continue;
+    visited.add(name);
+    const proxy = proxyMap[name];
+    if (proxy === undefined) continue;
+    if (isGroup(proxy)) {
+      const members = proxy.all ?? [];
+      for (let i = members.length - 1; i >= 0; i--) pending.push(members[i]);
+      if (members.length === 0 && proxy.now) pending.push(proxy.now);
+    } else if (BUILTIN_TYPES[name] === undefined) {
+      result.push(name);
+    }
+  }
+  return result;
 }
 
 function latestDelay(proxy: ProxyStatus | undefined): number {
   const history = proxy?.history;
-  if (history === undefined || history.length === 0) {
-    return -1;
-  }
+  if (history === undefined || history.length === 0) return -1;
   const last = history[history.length - 1];
   return last.delay > 0 ? last.delay : -1;
 }
 
-/**
- * 从代理表解析出：当前出口节点、卡片要展示的节点列表、组内节点总数。
- * 当前节点固定排第一行（卡片上最该看到的就是它），其余按订阅顺序补齐。
- */
-function parseProxyMap(proxyMap: Record<string, ProxyStatus>, limit: number): NodeView {
+/** 当前出口节点优先；卡片只展示真实节点，不把 GLOBAL/自动选择/故障转移当作节点。 */
+function parseProxyMap(proxyMap: Record<string, ProxyStatus>, limit: number, mode: string = 'rule'): NodeView {
   const groups = Object.values(proxyMap).filter((proxy: ProxyStatus) =>
-    proxy.name !== 'GLOBAL' && proxy.now !== undefined);
+    proxy.name !== 'GLOBAL' && isGroup(proxy));
   const referenced: Set<string> = new Set();
   groups.forEach((proxy: ProxyStatus) => {
     proxy.all?.forEach((name: string) => referenced.add(name));
   });
-  const root = groups.find((proxy: ProxyStatus) => !referenced.has(proxy.name)) ?? groups[0];
-  const current = root?.now
-    ? resolveNode(proxyMap, root.now, new Set<string>())
-    : (proxyMap['GLOBAL']?.now ?? '');
-
-  let members: string[] = [];
-  if (root?.all !== undefined && root.all.length > 0) {
-    members = root.all.filter((name: string) => proxyMap[name] !== undefined);
-  } else {
-    members = Object.keys(proxyMap).filter((name: string) =>
-      name !== 'GLOBAL' && proxyMap[name].now === undefined);
-  }
-
+  const root = mode === 'global' ? proxyMap['GLOBAL'] :
+    (groups.find((proxy: ProxyStatus) => !referenced.has(proxy.name)) ?? groups[0] ?? proxyMap['GLOBAL']);
+  const current = mode === 'direct' ? 'DIRECT' :
+    (root?.now ? resolveNode(proxyMap, root.now, new Set<string>()) : '');
+  const members = collectLeafNames(proxyMap, root?.all !== undefined && root.all.length > 0
+    ? root.all : Object.keys(proxyMap));
   const ordered: string[] = [];
-  // 当前出口固定第一行：即使它不在 root.all 里（DIRECT / 负载均衡 / 链式组），
-  // 卡片上最该看到的仍然是它，不能让第一行退回成「订阅里排序最靠前」的节点。
-  if (current.length > 0) {
+  if (current.length > 0 && proxyMap[current] !== undefined &&
+    !isGroup(proxyMap[current]) && BUILTIN_TYPES[current] === undefined) {
     ordered.push(current);
   }
   members.forEach((name: string) => {
-    if (ordered.length < limit && ordered.indexOf(name) < 0) {
-      ordered.push(name);
-    }
+    if (!ordered.includes(name)) ordered.push(name);
   });
-
-  const nodes: CardNode[] = ordered.map((name: string): CardNode => ({
-    name,
-    delay: latestDelay(proxyMap[name]),
-    current: name === current
+  const nodes: CardNode[] = ordered.slice(0, limit).map((name: string): CardNode => ({
+    name, delay: latestDelay(proxyMap[name]), current: name === current
   }));
-  return { current: current.length > 0 ? current : '--', nodes, total: members.length };
+  return { current: current.length > 0 ? current : '--', nodes, total: ordered.length };
 }
 
-/** 解析内核 /proxies 响应（ClashBox 裸代理表或 mihomo 包装结构）。 */
+/** 解析内核 /proxies 响应，尊重真实运行模式。 */
 export function parseNodeView(raw: string, limit: number): NodeView {
   const response = JSON.parse(raw) as ProxiesResponse;
   const proxyMap = response.proxies ?? response as Record<string, ProxyStatus>;
-  return parseProxyMap(proxyMap, limit);
+  return parseProxyMap(proxyMap, limit, response.mode ?? 'rule');
 }
 
 function stringList(value: Object | undefined): string[] {
