@@ -16,7 +16,7 @@ const stopStepSource = service.slice(service.indexOf('  private static async sto
 const constants = 'const STOP_STEP_TIMEOUT_MS = 5000;\nconst FORCE_STOP_TIMEOUT_MS = 5000;\nconst hilog = {info:()=>{}};\nconst TAG = \'VpnControlService\';\n';
 const I18n = { t: (name) => name };
 const bindStop = new Function('connectGate', 'VpnSessionStore', 'ClashClient', 'ClashClientState', 'RpcMethod',
-  'backgroundKeeper', 'VpnControlService', 'I18n',
+  'backgroundKeeper', 'VpnControlService', 'I18n', 'vpnExtension', 'resetWarmUp', 'cancelCoreRelease',
   asScript(constants + 'class Lifecycle {' + stop + '}') + '\nreturn Lifecycle.stop;');
 const stopStep = new Function('I18n', asScript('class Lifecycle {' + stopStepSource + '}') + '\nreturn Lifecycle.stopStep;')(I18n);
 
@@ -36,7 +36,7 @@ test('explicit stop cannot write a disconnected intent or stop the tunnel during
   assert.equal(gate.isConnecting(), true);
 });
 
-test('explicit stop holds the shared gate until teardown completes', async () => {
+test('confirmed stop holds the shared gate through teardown and keeps the healthy RPC channel warm', async () => {
   const gate = new VpnConnectGate();
   const ready = pending();
   const events = [];
@@ -53,7 +53,7 @@ test('explicit stop holds the shared gate until teardown completes', async () =>
   await assert.rejects(disconnect({}), /vpn_busy/);
   ready.resolve();
   await stopped;
-  assert.deepEqual(events, ['write-intent', 'disconnect', 'keeper', 'settle', 'timer']);
+  assert.deepEqual(events, ['write-intent', 'keeper', 'settle', 'timer']);
   assert.equal(gate.beginConnect(), true);
 });
 
@@ -99,4 +99,88 @@ test('a hanging network query cannot leave VPN startup or teardown awaiting fore
   assert.equal(await waitForNetworkEvidence(() => hung, 25, 100), false);
   assert.ok(performance.now() - startedAt < 350);
   assert.equal(await waitForNetworkEvidence(async () => true, 100, 20), true);
+});
+
+function pollMethod(path, from, to, gate, network) {
+  const source = file(path);
+  const body = source.slice(source.indexOf(from), source.indexOf(to, source.indexOf(from)));
+  return new Function('VpnControlService', 'isOwnVpnActive', 'ClashClientState', 'RpcMethod',
+    asScript('class Sampler {' + body + '}') + '\nreturn Sampler.prototype.performRefresh;')(
+      gate, network, { Connected: 'connected' }, { QueryTunnelState: 1 });
+}
+
+test('offline traffic polling cannot reopen the socket between stop and the next start', async () => {
+  const gate = new VpnConnectGate();
+  const actions = [];
+  let active = false;
+  const poll = pollMethod('service/TrafficSessionService.ets', '  private async performRefresh(',
+    '  private buildState(', gate, async () => active);
+  const sampler = {
+    context: {}, lastState: { connected: false }, lastMonthlyDiskReadAt: Date.now(),
+    monthlyDiskReadIntervalMs: 5000, monthlyStateChanged: () => false,
+    disconnectedState: () => 'offline', emit: value => actions.push(value),
+    client: { getState: () => 'disconnected', connect: async () => actions.push('connect'),
+      request: async () => '{"running":false}' }
+  };
+  await poll.call(sampler);
+  active = true;
+  gate.beginConnect();
+  await poll.call(sampler);
+  gate.finishConnect();
+  gate.beginRelease();
+  await poll.call(sampler);
+  gate.finishRelease();
+  assert.deepEqual(actions, ['offline']);
+  await poll.call(sampler);
+  assert.deepEqual(actions, ['offline', 'connect', 'offline']);
+});
+
+test('a late active VPN snapshot cannot flash connected across a failed start or stop', async () => {
+  for (const phase of ['Connect', 'Release']) {
+    const gate = new VpnConnectGate();
+    const entered = pending();
+    const reply = pending();
+    const events = [];
+    const poll = pollMethod('viewmodel/HomeViewModel.ets', '  private async performRefresh(',
+      '  /** 查询节点/版本', gate, async () => true);
+    const vm = {
+      observationEpoch: 0, currentProfileName: async () => 'fixture',
+      client: { getState: () => 'connected', request: () => { entered.resolve(); return reply.promise; } },
+      presence: { update: () => { events.push('update'); return true; }, isChecking: () => false },
+      refreshProxyInfo: async () => {}, emitConnected: () => events.push('connected')
+    };
+    const old = poll.call(vm, false);
+    await entered.promise;
+    gate['begin' + phase]();
+    await poll.call(vm, false);
+    gate['finish' + phase]();
+    reply.resolve('{"running":true}');
+    await old;
+    assert.deepEqual(events, []);
+    await poll.call(vm, false);
+    assert.deepEqual(events, ['update', 'connected']);
+  }
+});
+
+test('no warm reuse without both a StopClash acknowledgement and confirmed network teardown', async () => {
+  for (const problem of ['lost socket', 'failed stop', 'network still active']) {
+    const gate = new VpnConnectGate();
+    const events = [];
+    const client = {
+      getState: () => problem === 'lost socket' ? 'disconnected' : 'connected',
+      request: async () => { if (problem === 'failed stop') throw Error('timeout'); },
+      disconnect: async () => events.push('disconnect')
+    };
+    const disconnect = bindStop(gate, class { async write() {} }, { getInstance: () => client },
+      { Connected: 'connected' }, { StopClash: 14 }, { stop: async () => {} },
+      { stopStep, vpnWant: () => ({}), settleNetwork: async () => problem !== 'network still active' || events.includes('destroy'),
+        scheduleCoreRelease: () => events.push('keep') }, I18n,
+      { stopVpnExtensionAbility: async () => events.push('destroy') },
+      () => events.push('reset'), () => events.push('cancel'));
+    const result = await disconnect({});
+    assert.deepEqual(events, ['disconnect', 'destroy', 'reset', 'cancel'], problem);
+    assert.equal(result.forced, true);
+    assert.equal(result.confirmed, true);
+    assert.equal(gate.isReleasing(), false);
+  }
 });

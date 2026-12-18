@@ -66,12 +66,19 @@ export function resolveCardVpnFlags(systemActive: boolean | null, desired: boole
 export class VpnConnectGate {
   private connecting: boolean = false;
   private releasing: boolean = false;
+  private generation: number = 0;
+
+  /** 跨越启停边界的旧采样不能发布；负数表示当前不应采样。 */
+  observationToken(): number {
+    return this.connecting || this.releasing ? -1 : this.generation;
+  }
 
   /** 占用连接门；正在连接或正在释放时返回 false。 */
   beginConnect(): boolean {
     if (this.connecting || this.releasing) {
       return false;
     }
+    this.generation++;
     this.connecting = true;
     return true;
   }
@@ -89,6 +96,7 @@ export class VpnConnectGate {
     if (this.connecting || this.releasing) {
       return false;
     }
+    this.generation++;
     this.releasing = true;
     return true;
   }

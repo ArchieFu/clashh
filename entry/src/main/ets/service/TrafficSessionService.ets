@@ -13,6 +13,8 @@
 //   OHOS 上内核恒为空（process_other.go 平台不支持），此时显式 Unknown，不猜测。
 // 全部输入来自既有 RPC，不新增 RPC，不改内核，不存 host/IP/进程名。
 
+import { isOwnVpnActive } from './VpnNetworkStatus';
+import { VpnControlService } from './VpnControlService';
 import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { MonthlyProfileTraffic, MonthlyTrafficGap, MonthlyTrafficSnapshot, keepLatestMonthlySnapshot, readMonthlyTraffic } from './MonthlyTrafficRecorder';
@@ -335,21 +337,32 @@ export class TrafficSessionService {
       return;
     }
     const nowMs: number = Date.now();
-    const clientConnected: boolean = this.client.getState() === ClashClientState.Connected;
+    const token = VpnControlService.observationToken();
+    if (token < 0) return;
     const recentRpcMonthly: boolean = this.lastMonthlyRpcAt > 0 && nowMs - this.lastMonthlyRpcAt < 3000;
     // 连接中且 RPC 月快照可用时不读账本文件；否则最多 5s 读一次，避免 UI 进程每秒读盘。
     if (!recentRpcMonthly && nowMs - this.lastMonthlyDiskReadAt >= this.monthlyDiskReadIntervalMs) {
       await this.refreshMonthlyFromDisk(nowMs);
     }
+    if (token !== VpnControlService.observationToken()) return;
     // Publish a usable (or expired) monthly bucket before potentially slow RPC reconnect
     // while disconnected. Page readers do not need to wait for a live tunnel.
     if (!this.lastState.connected && this.monthlyStateChanged(this.lastState)) {
       this.emit(this.disconnectedState());
     }
-    if (!clientConnected) {
+    if (this.client.getState() !== ClashClientState.Connected) {
+      // 仅在确有活动 VPN 时接回控制通道。离线的每秒采样不能替下一次连接抢开 Socket。
+      const active = await isOwnVpnActive();
+      if (token !== VpnControlService.observationToken()) return;
+      if (active !== true) {
+        if (active === false) this.emit(this.disconnectedState());
+        return;
+      }
       try {
         await this.client.connect(this.context);
+        if (token !== VpnControlService.observationToken()) return;
       } catch (e) {
+        if (token !== VpnControlService.observationToken()) return;
         console.warn('[TrafficSessionService] 内核未连接: ' + (e as Error).message);
         // 短错：连接过的保留上次值/未知态，不把流量或月累计归零。
         this.emitUnavailable(I18n.t('traffic_core_disconnected', (e as Error).message));
@@ -358,6 +371,7 @@ export class TrafficSessionService {
     }
     try {
       const tunnelRaw = await this.client.request(RpcMethod.QueryTunnelState, [], 5000);
+      if (token !== VpnControlService.observationToken()) return;
       const tunnel = JSON.parse(tunnelRaw) as TunnelState;
       if (!tunnel.running) {
         this.emit(this.disconnectedState());
@@ -374,6 +388,7 @@ export class TrafficSessionService {
       await this.loadAnchor();
       // 同 payload 内含总量 + 活跃快照：二者同瞬，无竞态。
       const connRaw = await this.client.request(RpcMethod.QueryConnections, ['with-monthly'], 5000);
+      if (token !== VpnControlService.observationToken()) return;
       const sample = JSON.parse(connRaw) as TrafficAccountingSample;
       // A standalone legacy response can still show session traffic, but must not
       // mix its counter with a stale monthly snapshot collected independently.
@@ -448,6 +463,7 @@ export class TrafficSessionService {
         // 历史缺失不影响总量权威：已关闭明细退化为快照差分 + 残差行。
         console.warn('[TrafficSessionService] 请求历史暂不可用: ' + (e as Error).message);
       }
+      if (token !== VpnControlService.observationToken()) return;
       const activeSamples: FlowSample[] = active.map(flowSampleFromConnection);
       const historySamples: FlowSample[] = history.map(flowSampleFromConnection);
       this.ledger.observeWithHistory(upTotal, downTotal, activeSamples, historySamples);
@@ -459,8 +475,10 @@ export class TrafficSessionService {
       } catch (e) {
         console.warn('[TrafficSessionService] 速率暂不可用: ' + (e as Error).message);
       }
+      if (token !== VpnControlService.observationToken()) return;
       this.emit(this.buildState(true, sessionId, upTotal, downTotal));
     } catch (e) {
+      if (token !== VpnControlService.observationToken()) return;
       console.error('[TrafficSessionService] 刷新失败: ' + (e as Error).message);
       // 短错/超时：保留上次会话值与月累计，标记 stale；下次成功刷新自动恢复。
       this.emitUnavailable(I18n.t('traffic_refresh_failed', (e as Error).message));

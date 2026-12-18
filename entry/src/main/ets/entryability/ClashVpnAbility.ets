@@ -569,6 +569,7 @@ class ClashVpnServiceImpl extends ClashVpnService {
       case RpcMethod.VpnOptions:
         return getVpnOptions();
       case RpcMethod.SetOptionState:
+        hilog.info(0x0000, TAG, '[timing] options.enter +0ms');
         const optionState = this.stringParam(request, 0, I18n.t('rpc_param_options'));
         const options = JSON.parse(optionState) as OptionState;
         this.optionState = {
@@ -645,6 +646,10 @@ class ClashVpnServiceImpl extends ClashVpnService {
       await this.stopVpn();
     }
     const t0 = Date.now();
+    const lap = (stage: string): void => {
+      hilog.info(0x0000, TAG, '[timing] start.%{public}s +%{public}dms', stage, Date.now() - t0);
+    };
+    lap('enter');
     // Arm the fail-closed gate before creating the system VPN. Each callback
     // carries a duplicate FD scoped to this socket, not a reusable raw FD.
     if (installSocketProtection((id: number, fd: number): void => {
@@ -660,7 +665,7 @@ class ClashVpnServiceImpl extends ClashVpnService {
       await this.clearProtectionIfVpnGone();
       throw error as Error;
     }
-    console.info(TAG, '[timing] start.getTunFd +' + String(Date.now() - t0) + 'ms');
+    lap('getTunFd');
     if (tunFd < 0) {
       pauseSocketProtection(false);
       await this.clearProtectionIfVpnGone();
@@ -675,21 +680,25 @@ class ClashVpnServiceImpl extends ClashVpnService {
         if ((error as Error).message === I18n.t('vpn_process_protect_timeout')) throw error as Error;
         throw new Error(I18n.t('vpn_process_protect_failed'));
       }
+      lap('protected');
       // Capture the starting core counters before either listener or TUN can handle a packet.
       await this.monthlyTraffic.load();
       const startingCounters = this.readNativeConnectionCounters();
       this.monthlyTraffic.begin(this.monthlyAppliedProfileId, startingCounters, Date.now());
+      lap('counters');
       const listenerStatus = listenerStartStatus(startListener());
       if (!listenerStatus.ok) {
         const reason = listenerStatus.reason && listenerStatus.reason.length > 0
           ? ': ' + listenerStatus.reason : '';
         throw new Error(I18n.t('vpn_listener_start_failed') + reason);
       }
+      lap('listener');
       const tunnelStarted: boolean = startTun(tunFd);
       if (tunnelStarted !== true) {
         throw new Error(I18n.t('vpn_tun_attach_failed'));
       }
       await this.waitForNativeTunnel();
+      lap('tunReady');
       this.running = true;
       this.startedAt = Date.now();
       this.lastMonthlyObservation = 0;
@@ -710,6 +719,7 @@ class ClashVpnServiceImpl extends ClashVpnService {
       // UI 侧只认锚点，重启/晚加入回放同一会话，不再用挂钟反推纪元。
       // best-effort：写入失败不影响隧道建立，UI 回退 legacy 纪元路径。
       await this.writeSessionAnchor(startingCounters);
+      lap('anchor');
       return JSON.stringify({ status: 'ok', running: true });
     } catch (error) {
       pauseSocketProtection(false);

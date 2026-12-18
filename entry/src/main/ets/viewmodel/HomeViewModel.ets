@@ -6,6 +6,7 @@ import { common } from '@kit.AbilityKit';
 import { ProfileRepository, ProfileStoreData } from '../service/ProfileRepository';
 import { TrafficSessionService } from '../service/TrafficSessionService';
 import { isOwnVpnActive } from '../service/VpnNetworkStatus';
+import { VpnControlService } from '../service/VpnControlService';
 import { VpnPresence } from '../service/VpnPresence';
 
 /** 代理/节点信息查询节流间隔：首页每秒刷新仪表，但版本/代理组不需要每秒查。 */
@@ -179,9 +180,11 @@ export class HomeViewModel {
 
   /**
    * 由连接按钮触发的立即刷新：绕过节流查询一次节点/版本/配置名。
-   * 若刚好有刷新在飞，强制标记会保留到下一轮（最多 1s）而不是并发打两遍 RPC。
+   * 等待正在进行的采样结束，再按当前连接状态刷新。
    */
   async refreshNow(): Promise<void> {
+    // 切换期间的旧刷新会被丢弃，不能把它当作切换后的首次刷新。
+    if (this.refreshPromise) await this.refreshPromise;
     this.forceRefresh = true;
     await this.refreshTraffic();
   }
@@ -222,11 +225,13 @@ export class HomeViewModel {
   private observationEpoch: number = 0;
 
   private async performRefresh(force: boolean): Promise<void> {
+    const token = VpnControlService.observationToken();
+    if (token < 0) return;
     const epoch = this.observationEpoch;
     const now = Date.now();
     const currentProfile = await this.currentProfileName(now, force);
     const systemVpnActive = await isOwnVpnActive();
-    if (epoch !== this.observationEpoch) return;
+    if (epoch !== this.observationEpoch || token !== VpnControlService.observationToken()) return;
     let coreRunning: boolean | null = null;
     try {
       // 网卡已经不存在且控制通道尚未连上时，不为仪表刷新反复尝试打开 Socket。
@@ -241,7 +246,7 @@ export class HomeViewModel {
     } catch (_) {
       console.warn('[HomeViewModel] VPN 控制通道本轮未响应');
     }
-    if (epoch !== this.observationEpoch) return;
+    if (epoch !== this.observationEpoch || token !== VpnControlService.observationToken()) return;
     const connected = this.presence.update(systemVpnActive, coreRunning);
     if (!connected) {
       // 重连后立刻允许查询一次节点，不等节流窗口。
@@ -254,6 +259,7 @@ export class HomeViewModel {
       await this.refreshProxyInfo(now, force);
     }
     if (epoch !== this.observationEpoch) return;
+    if (token !== VpnControlService.observationToken()) return;
     this.emitConnected(currentProfile, this.presence.isChecking());
   }
 

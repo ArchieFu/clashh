@@ -26,7 +26,7 @@ const CORE_CONNECT_DELAY_MS = 150;
 /**
  * 断开后保留内核扩展进程的时长。
  * 断开后立刻销毁扩展的话，用户在同一个会话里再点连接又要冷启动 ~1.6s（Go 侧重新解析+应用配置）；
- * 保留一小段时间后，再次连接只需重连 Socket + 建 TUN（实测 ~0.2-0.4s）。
+ * 保留已应答的控制通道。再次连接仍校验并加载当前配置，再建 TUN。
  * 到期后自动销毁扩展释放内存（连接态内核进程 RSS ≈150MB）。
  */
 const KEEP_CORE_WARM_MS = 20000;
@@ -70,6 +70,10 @@ export class VpnControlService {
 /** 供 VpnRecovery 判断：用户手动连接/卡片切换正在进行时不要并发触发自动恢复。 */
   static isConnecting(): boolean {
     return connectGate.isConnecting();
+  }
+
+  static observationToken(): number {
+    return connectGate.observationToken();
   }
 
   /** 以系统 VPN 网卡为准，避免内核残留 running 标志造成误判。 */
@@ -184,7 +188,8 @@ export class VpnControlService {
     } catch (error) {
       // 未取得配置租约时没有改运行时、连接意图或网络；不清理另一正在操作的内核。
       if (operationToken === 0) throw error as Error;
-      await client.disconnect();
+      lap('failed');
+      await runVpnStepBeforeDeadline(() => client.disconnect(), VPN_FAILURE_CLEANUP_MS);
       await backgroundKeeper.stop(context);
       try {
         await runVpnStepBeforeDeadline(
@@ -249,6 +254,9 @@ export class VpnControlService {
         // 用户意图仍是连接（可能正在自动恢复），不能主动销毁扩展。
         return;
       }
+      // 预热结束时才关闭控制通道，避免短时间内反复重建同一扩展的 LocalSocket。
+      // disconnect 同步作废旧连接，平台 close 晚到不应一直挡住下一次连接。
+      await runVpnStepBeforeDeadline(() => ClashClient.getInstance().disconnect(), RELEASE_HANDOVER_TIMEOUT_MS);
       await vpnExtension.stopVpnExtensionAbility(VpnControlService.vpnWant(context, false));
       released = true;
       hilog.info(0x0000, TAG, '[timing] 释放预热内核（%{public}s）', reason);
@@ -283,7 +291,7 @@ export class VpnControlService {
         STOP_STEP_TIMEOUT_MS, I18n.t('vpn_step_save_state'), warnings);
       stopLap('intent');
       const client = ClashClient.getInstance();
-      let stopOk = true;
+      let stopOk = false;
       if (client.getState() === ClashClientState.Connected) {
         stopOk = await VpnControlService.stopStep(
           client.request(RpcMethod.StopClash, [], STOP_STEP_TIMEOUT_MS)
@@ -292,9 +300,8 @@ export class VpnControlService {
       }
       stopLap('core');
       const stopFailed = !stopOk;
-      await VpnControlService.stopStep(client.disconnect(),
-        STOP_STEP_TIMEOUT_MS, I18n.t('vpn_step_disconnect_rpc'), warnings);
-      stopLap('rpc');
+      // StopClash 已释放 TUN、监听端口和系统 VPN。保留成功应答的 RPC 供短时重连。
+      // 失败或系统未确认断开时，下面会连同扩展一起清理。
       await VpnControlService.stopStep(backgroundKeeper.stop(context),
         STOP_STEP_TIMEOUT_MS, I18n.t('vpn_step_stop_keeper'), warnings);
       stopLap('keeper');
@@ -305,6 +312,9 @@ export class VpnControlService {
       let forced = false;
       if (stopFailed || !confirmed) {
         // 内核停止失败、超时或系统未确认 teardown 时，直接销毁 VPN 扩展。
+        await VpnControlService.stopStep(client.disconnect(),
+          STOP_STEP_TIMEOUT_MS, I18n.t('vpn_step_disconnect_rpc'), warnings);
+        stopLap('rpc');
         const stopped = await VpnControlService.stopStep(
           vpnExtension.stopVpnExtensionAbility(VpnControlService.vpnWant(context, false)),
           FORCE_STOP_TIMEOUT_MS, I18n.t('vpn_step_force_stop'), warnings);
@@ -318,7 +328,7 @@ export class VpnControlService {
         warnings.push(I18n.t('vpn_forced_warning'));
         cancelCoreRelease();
       } else {
-        // 断开后不立刻销毁扩展：保留 KEEP_CORE_WARM_MS，期间再连接只剩「连 Socket + 建 TUN」。
+        // 正常断开后保留扩展和本地控制通道，期间重连不用重新打开 Socket。
         // 到期后自动销毁并作废预热状态（见 scheduleCoreRelease）。
         VpnControlService.scheduleCoreRelease(context);
       }

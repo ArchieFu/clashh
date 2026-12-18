@@ -44,7 +44,7 @@ function fixture() {
       mockSvc,restore.isProfileRestoreInProgress,connectGate,{getInstance:()=>client},{info:()=>{},warn:()=>{}},'test',async()=>{},
       lease.tryAcquireProfileLease,lease.releaseProfileLease,function(){return repo;},i18n,Session,()=>{},
       {Connected:'connected'},async()=>({}),{SetOptionState:'SetOptionState',Load:'Load',StartClash:'StartClash'},
-      {start:async()=>events.push('keeper-start'),stop:async()=>events.push('keeper-stop')},async()=>true,{},100,()=>{});
+      {start:async()=>events.push('keeper-start'),stop:async()=>events.push('keeper-stop')},async step=>{await step();return true;},{stopVpnExtensionAbility:async()=>{}},100,()=>{});
   return {lease,restore,repo,events,calls,downloadStarted,download,loadStarted,load,startReached,tun,start,failLoad:()=>{failLoad=true},setRescue:()=>{rescue=true}};
 }
 test('real startup method holds shared lease through Load and StartClash; actual update cannot download',async()=>{
