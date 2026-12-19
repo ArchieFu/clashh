@@ -1,5 +1,7 @@
 // 只在应用前台检查到期订阅；不承诺后台准点任务，不申请任何保活权限。
 import { common } from '@kit.AbilityKit';
+import { VpnSessionStore } from './VpnSessionStore';
+import { isOwnVpnActive } from './VpnNetworkStatus';
 import { ProfileRepository } from './ProfileRepository';
 import { canAutomaticallyCheck } from './SubscriptionPresentation';
 import { shouldCheckSubscription } from './SubscriptionPolicy';
@@ -13,7 +15,7 @@ class SubscriptionAutoCheck {
   resume(context: common.UIAbilityContext): void {
     if (this.timer !== -1) return;
     const epoch = ++this.epoch;
-    void this.check(context, epoch);
+    void this.check(context, epoch, true);
     this.timer = setInterval(() => { void this.check(context, epoch); }, 60000);
   }
 
@@ -23,10 +25,16 @@ class SubscriptionAutoCheck {
     this.timer = -1;
   }
 
-  private async check(context: common.UIAbilityContext, epoch: number): Promise<void> {
+  private async check(context: common.UIAbilityContext, epoch: number, foregroundEntry: boolean = false): Promise<void> {
     if (this.running || isProfileRestoreInProgress()) return;
     this.running = true;
     try {
+      // 上次要求连接但网卡丢失时，先让恢复流程使用本地配置，自动检查留到下一次定时检查。
+      if (foregroundEntry) {
+        const intent = await new VpnSessionStore(context).read();
+        if (intent.desired && await isOwnVpnActive() !== true) return;
+        if (epoch !== this.epoch || isProfileRestoreInProgress()) return;
+      }
       const repository = new ProfileRepository(context);
       const store = await repository.list();
       for (const item of store.profiles) {

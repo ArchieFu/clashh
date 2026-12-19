@@ -30,7 +30,7 @@ const BACKGROUND_MODES: string[] = ['dataTransfer'];
 const NOTICE_REFRESH_INTERVAL_MS = 8 * 60 * 1000;
 
 /** 长时任务取消观察者：id / reason 为 ContinuousTaskCancelInfo 的官方字段。 */
-export type CancelObserver = (id: number, reason: number) => void;
+export type CancelObserver = (id: number, reason: number, detailedReason: number) => void;
 
 class BackgroundKeeper {
   private active: boolean = false;
@@ -281,13 +281,18 @@ class BackgroundKeeper {
       return;
     }
     this.cancelCallback = (info: backgroundTaskManager.ContinuousTaskCancelInfo): void => {
-      // JSON.stringify 里会带上 API 26 的 detailedReason，便于区分用户划掉通知 / 系统低速回收。
-      console.error(TAG, '长时任务被取消: ' + JSON.stringify(info));
       this.active = false;
       this.specialScenario = false;
       this.stopNoticeTimer();
       if (this.cancelObserver !== undefined) {
-        this.cancelObserver(info.id, info.reason);
+        // API 26 之前没有详细原因，-1 表示未提供。
+        let detail: number = -1;
+        if (deviceInfo.sdkApiVersion >= 26) {
+          if (deviceInfo.apiAvailable('26.0.0')) {
+            detail = info.detailedReason ?? -1;
+          }
+        }
+        this.cancelObserver(info.id, info.reason, detail);
       }
     };
     try {

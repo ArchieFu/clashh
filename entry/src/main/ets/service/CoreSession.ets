@@ -137,7 +137,7 @@ export function warmUpCore(context: common.UIAbilityContext, profileUid: string)
   if (isProfileRestoreInProgress() || warmUpPromise !== null || profileUid.length === 0) {
     return;
   }
-  const token = tryAcquireProfileLease();
+  const token = tryAcquireProfileLease(true);
   if (token === 0) return;
   warmUpPromise = (async (): Promise<void> => {
     try {

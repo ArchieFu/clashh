@@ -10,6 +10,7 @@ import {
   UIAbility,
   Want
 } from '@kit.AbilityKit';
+import { fileIo } from '@kit.CoreFileKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { connection, vpnExtension } from '@kit.NetworkKit';
 import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
@@ -52,7 +53,7 @@ export default class EntryAbility extends UIAbility {
   private vpnAuthCallback?: (granted: boolean) => void;
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
-    hilog.info(0x0000, TAG, 'onCreate');
+    hilog.info(0x0000, TAG, 'onCreate lastExitReason=%{public}d', launchParam.lastExitReason);
     // 初始化全局应用状态
     AppState.init(this.context.filesDir);
     I18n.init(this.context.resourceManager);
@@ -327,18 +328,32 @@ export default class EntryAbility extends UIAbility {
     }
   }
 
+  /** 系统日志轮转后仍可核对最近一次取消。仅覆盖应用缓存中的三个数字，不阻塞恢复。 */
+  private async rememberTaskCancellation(reason: number, detailedReason: number): Promise<void> {
+    try {
+      const data = JSON.stringify({ at: Date.now(), reason, detailedReason });
+      const file = await fileIo.open(this.context.cacheDir + '/last_task_cancel.json',
+        fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC);
+      try { await fileIo.write(file.fd, data); }
+      finally { await fileIo.close(file); }
+    } catch (_) {
+      // 诊断缓存不可用时仍可通过上面的系统日志查询。
+    }
+  }
+
   /**
    * DATA_TRANSFER 长时任务被系统/用户取消时，App 进程随时可能被挂起，
    * VPN 扩展会随之被系统停掉。这是「放着放着就断了」最典型的一条路径，
    * 必须在这里触发恢复，而不是等用户回来点卡片。
    */
   private registerContinuousTaskObserver(): void {
-    backgroundKeeper.setCancelObserver((id: number, reason: number): void => {
+    backgroundKeeper.setCancelObserver((id: number, reason: number, detailedReason: number): void => {
       // reason=1 是用户侧取消（真机验证：划掉通知 = detailedReason 3）。
       // 此时 VPN 往往还连着，recoverVpnIfNeeded 不会重连，但后台保护已经没了，
       // 必须留一条清楚的日志，便于排查之后 30~44 分钟的「莫名断线」。
       hilog.warn(0x0000, TAG,
-        '长时任务被取消 id=%{public}d reason=%{public}d（1=用户移除通知，2=系统回收）', id, reason);
+        '长时任务被取消 id=%{public}d reason=%{public}d detailedReason=%{public}d', id, reason, detailedReason);
+      void this.rememberTaskCancellation(reason, detailedReason);
       AppStorage.setOrCreate<number>('ClashH.networkLossEpoch', Date.now());
       void recoverVpnIfNeeded(this.context);
     });

@@ -157,3 +157,18 @@ test('activation holds one lease across live read, runtime load, commit and roll
  assert.deepEqual(ops,['lease','list','load:new','commit:new','commit:old','load:old','failure','release','cards','refresh']);
  assert.equal(vm.currentUid,'old');assert.equal(lease,false);
 });
+
+test('only the entry check defers to pending VPN recovery, including uncertain network state',async()=>{
+ for(const [desired,active,defer] of [[true,false,true],[true,null,true],[true,true,false],[false,false,false]]) {
+  let lists=0;
+  const Scheduler=new Function('ProfileRepository','VpnSessionStore','isOwnVpnActive','isProfileRestoreInProgress',
+    strip(read('service/SubscriptionAutoCheck.ets'))+';return SubscriptionAutoCheck;')(
+      class {async list(){lists++;return {profiles:[]};}},
+      class {async read(){return {desired}}},async()=>active,()=>false);
+  const scheduler=new Scheduler();
+  await scheduler.check({},0,true);
+  assert.equal(lists,defer?0:1);
+  await scheduler.check({},0);
+  assert.equal(lists,defer?1:2);
+ }
+});

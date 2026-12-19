@@ -86,8 +86,9 @@ export class ProfileRepository {
   }
 
   /** 同进程所有配置写入和 VPN 启动共用非等待租约，队列内绝不等待另一租约。 */
-  private async withMutation<T>(operation: (token: number) => Promise<T>, callerToken: number = 0): Promise<T> {
-    const token = callerToken || tryAcquireProfileLease();
+  private async withMutation<T>(operation: (token: number) => Promise<T>, callerToken: number = 0,
+    automatic: boolean = false): Promise<T> {
+    const token = callerToken || tryAcquireProfileLease(automatic);
     if (!token || !ownsProfileLease(token)) throw new Error(I18n.t('subscription_operation_busy'));
     try { return await operation(token); }
     finally { if (!callerToken) releaseProfileLease(token); }
@@ -590,7 +591,7 @@ export class ProfileRepository {
         throw new Error(I18n.t(restored ? 'subscription_failed_retained' : 'subscription_rollback_failed'));
       }
 
-      });
+      }, 0, automatic);
     });
   }
 

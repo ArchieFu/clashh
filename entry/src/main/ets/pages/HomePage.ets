@@ -69,7 +69,7 @@ export struct HomePage {
   aboutToAppear(): void {
     this.vm.onStateChange = (s: HomeState) => {
       // 错误属于发起连接时的配置；删除/切换后不能继续显示旧配置的失败。
-      if (s.currentProfile !== this.state.currentProfile || s.currentProfile.length === 0) this.connectError = '';
+      if (s.connected || s.currentProfile !== this.state.currentProfile || s.currentProfile.length === 0) this.connectError = '';
       this.state = {
         connected: s.connected, connecting: this.state.connecting,
         // 未知/核对中必须一路透传：不能把 checking 丢掉后显示成「已连接」或「未连接」。
@@ -182,7 +182,8 @@ export struct HomePage {
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
       await this.vm.refreshNow();
-      if (this.state.connected) {
+      // 首页会保留一次采样丢失前的连接态。唤醒时用系统网卡复核，再决定能否跳过恢复。
+      if (this.state.connected && await isOwnVpnActive() === true) {
         await backgroundKeeper.start(context);
         return;
       }
@@ -229,6 +230,12 @@ export struct HomePage {
       this.connectError = '';
       await this.vm.refreshNow();
     } catch (e) {
+      // 配置仍在操作时连接尚未启动。只给临时提示，避免留下错误的授权引导。
+      const reason = (e as Error).message;
+      if (reason === I18n.t('subscription_operation_busy') || reason === I18n.t('vpn_busy')) {
+        if (!automatic) this.toast(reason);
+        return;
+      }
       if (!automatic) {
         const safe = sanitizeLogPayload((e as Error).message || I18n.t('common_try_again'));
         const detail: string = safe.split('\n')[0].trim().substring(0, 100);

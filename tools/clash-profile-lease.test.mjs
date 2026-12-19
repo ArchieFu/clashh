@@ -5,8 +5,8 @@ import test from 'node:test';
 const read = name => readFileSync(new URL('../entry/src/main/ets/service/' + name, import.meta.url), 'utf8');
 const plain = text => stripTypeScriptTypes(text.replace(/^import[\s\S]*?;\n/gm,'').replace(/^export /gm,''));
 const deferred = () => { let resolve, reject; const promise = new Promise((a,b)=>{resolve=a;reject=b}); return {promise,resolve,reject}; };
-function fixture() {
-  const lease = new Function(plain(read('ProfileOperationLease.ets'))+';return {tryAcquireProfileLease,ownsProfileLease,releaseProfileLease};')();
+function fixture({desired=true, active=false}={}) {
+  const lease = new Function(plain(read('ProfileOperationLease.ets'))+';return {tryAcquireProfileLease,ownsProfileLease,releaseProfileLease,acquireConnectionLease,waitForPreviewReadLease};')();
   const restore = new Function('tryAcquireProfileLease','ownsProfileLease','releaseProfileLease',plain(read('BackupRestoreGate.ets'))+';return {isProfileRestoreInProgress,beginProfileRestore,endProfileRestore};')(
     lease.tryAcquireProfileLease,lease.ownsProfileLease,lease.releaseProfileLease);
   const queueClass = new Function(plain(read('SubscriptionPolicy.ets'))+';return ProfileOperationQueue;')();
@@ -36,13 +36,13 @@ function fixture() {
     request:async(name,args)=>{calls.push(name); if(name==='Load'){loadStarted.resolve(); if(failLoad)throw Error('load failed'); return await load.promise;} if(name==='StartClash'){startReached.resolve();return await tun.promise;}},
     disconnect:async()=>events.push('disconnect')
   };
-  const Session=class {async read(){return {desired:true,profileId:'p'}} async write(v){events.push('intent:'+v.desired)}};
-  const start = new Function('VpnControlService','isProfileRestoreInProgress','connectGate','ClashClient','hilog','TAG','awaitWarmUp',
-    'tryAcquireProfileLease','releaseProfileLease','ProfileRepository','I18n','VpnSessionStore','cancelCoreRelease','ClashClientState',
+  const Session=class {async read(){return {desired,profileId:'p'}} async write(v){events.push('intent:'+v.desired)}};
+  const start = new Function('VpnControlService','isProfileRestoreInProgress','connectGate','ClashClient','hilog','TAG','isOwnVpnActive',
+    'acquireConnectionLease','releaseProfileLease','ProfileRepository','I18n','VpnSessionStore','cancelCoreRelease','ClashClientState',
     'loadRuntimeSettings','RpcMethod','backgroundKeeper','runVpnStepBeforeDeadline','vpnExtension','VPN_FAILURE_CLEANUP_MS','resetWarmUp',
     stripTypeScriptTypes('class Lifecycle {'+method+'}')+';return Lifecycle.start;')(
-      mockSvc,restore.isProfileRestoreInProgress,connectGate,{getInstance:()=>client},{info:()=>{},warn:()=>{}},'test',async()=>{},
-      lease.tryAcquireProfileLease,lease.releaseProfileLease,function(){return repo;},i18n,Session,()=>{},
+      mockSvc,restore.isProfileRestoreInProgress,connectGate,{getInstance:()=>client},{info:()=>{},warn:()=>{}},'test',async()=>active,
+      lease.acquireConnectionLease,lease.releaseProfileLease,function(){return repo;},i18n,Session,()=>{},
       {Connected:'connected'},async()=>({}),{SetOptionState:'SetOptionState',Load:'Load',StartClash:'StartClash'},
       {start:async()=>events.push('keeper-start'),stop:async()=>events.push('keeper-stop')},async step=>{await step();return true;},{stopVpnExtensionAbility:async()=>{}},100,()=>{});
   return {lease,restore,repo,events,calls,downloadStarted,download,loadStarted,load,startReached,tun,start,failLoad:()=>{failLoad=true},setRescue:()=>{rescue=true}};
@@ -86,4 +86,55 @@ test('expired token cannot release a new lease, and restore blocks all ordinary 
  assert.equal(f.lease.ownsProfileLease(current),true);assert.equal(f.restore.beginProfileRestore(),false);
  f.lease.releaseProfileLease(current);assert.equal(f.restore.beginProfileRestore(),true);
  assert.equal(f.lease.tryAcquireProfileLease(),0);f.restore.endProfileRestore();
+});
+
+for (const automatic of [false,true]) {
+ test(`${automatic?'recovery':'manual connect'} gets priority when foreground preview finishes`, async()=>{
+  const f=fixture();
+  const preview=await f.lease.waitForPreviewReadLease(()=>true);
+  const started=f.start({},automatic);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(f.events,[]); assert.deepEqual(f.calls,[]);
+  assert.equal(f.lease.ownsProfileLease(preview),true);
+  f.lease.releaseProfileLease(preview);
+  assert.equal(f.lease.tryAcquireProfileLease(true),0);
+  await f.loadStarted.promise;
+  assert.deepEqual(f.events,['intent:true']);
+  f.load.resolve();f.tun.resolve();await started;
+  assert.deepEqual(f.calls,['SetOptionState','Load','StartClash']);
+ });
+}
+test('an automatic subscription check hands off to startup after the repository queue settles',async()=>{
+ const f=fixture();
+ const updating=f.repo.update({uid:'p'},false,true);
+ await f.downloadStarted.promise;
+ const connecting=f.start({},true);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(f.events,['download']);
+ f.download.resolve('old');await updating;
+ f.load.resolve();f.tun.resolve();await connecting;
+ assert.deepEqual(f.calls,['SetOptionState','Load','StartClash']);
+});
+test('a timed-out connection cannot take ownership after a late preview release',async()=>{
+ const {lease}=fixture();
+ const preview=await lease.waitForPreviewReadLease(()=>true);
+ const waiting=lease.acquireConnectionLease(5);
+ assert.equal(await lease.acquireConnectionLease(),0);
+ assert.equal(await waiting,0);
+ assert.equal(lease.ownsProfileLease(preview),true);
+ lease.releaseProfileLease(preview);
+ const next=lease.tryAcquireProfileLease();
+ assert.notEqual(next,0);lease.releaseProfileLease(next);
+});
+test('automatic recovery rechecks intent and network after waiting for preview',async()=>{
+ for(const status of [{desired:false},{active:true},{active:null}]) {
+  const f=fixture(status);
+  const preview=await f.lease.waitForPreviewReadLease(()=>true);
+  const connecting=f.start({},true);
+  await new Promise(resolve=>setImmediate(resolve));
+  f.lease.releaseProfileLease(preview);
+  f.load.resolve();f.tun.resolve();await connecting;
+  assert.deepEqual(f.calls,[]); assert.deepEqual(f.events,[]);
+  assert.notEqual(f.lease.tryAcquireProfileLease(),0);
+ }
 });

@@ -44,3 +44,34 @@ test('missing profile routes only a disconnected user to configuration', async (
   assert.equal(routed,1);
   assert.equal(started,0);
 });
+
+test('cached connected status cannot suppress foreground recovery when the system VPN is gone', async()=>{
+ const source=home.slice(home.indexOf('  private async recoverIfNeeded('),from);
+ for(const active of [false,true]) {
+  const calls=[];
+  const recover=new Function('isOwnVpnActive','backgroundKeeper','recoverVpnIfNeeded',
+   stripTypeScriptTypes('class Fixture { '+source+' }')+';return Fixture.prototype.recoverIfNeeded;')(
+    async()=>active,{start:async()=>calls.push('keeper')},async()=>calls.push('probe'));
+  const vm={refreshNow:async()=>{}};
+  const page={vm,state:{connected:true},lastRecoveryAttempt:0,appForeground:true,
+    getUIContext:()=>({getHostContext:()=>({})})};
+  await recover.call(page);
+  assert.deepEqual(calls,[active?'keeper':'probe']);
+  assert.equal(page.recoveryCheckInFlight,false);
+ }
+});
+test('temporary contention only shows a toast, genuine connection failures keep the error detail', async()=>{
+ const source=home.slice(home.indexOf('  private async startVpn('),home.indexOf('  private async stopVpn('));
+ for(const reason of ['subscription_operation_busy','vpn_busy','load_failed']) {
+  const calls=[];
+  const start=new Function('VpnControlService','I18n','refreshAllCards','isOwnVpnActive','sanitizeLogPayload',
+   stripTypeScriptTypes('class Fixture { '+source+' }')+';return Fixture.prototype.startVpn;')(
+    {start:async()=>{throw Error(reason)}},{t:(k,v)=>v?k+' '+v:k},()=>{},async()=>false,s=>s);
+  const page={vm:{confirmStopped:()=>calls.push('stopped')},updateConnecting:v=>calls.push(v),
+    getUIContext:()=>({getHostContext:()=>({})}),toast:s=>calls.push(s),connectError:'old'};
+  await start.call(page);
+  const failed=reason==='load_failed';
+  assert.equal(page.connectError,failed?'home_connect_failed load_failed':'');
+  assert.deepEqual(calls,failed?[true,page.connectError,'stopped',false]:[true,reason,false]);
+ }
+});

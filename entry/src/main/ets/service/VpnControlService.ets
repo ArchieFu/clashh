@@ -13,10 +13,10 @@ import { backgroundKeeper } from './BackgroundKeeper';
 import { VpnSessionStore } from './VpnSessionStore';
 import { runVpnStepBeforeDeadline } from './VpnStepDeadline';
 import { isOwnVpnActive } from './VpnNetworkStatus';
-import { awaitWarmUp, resetWarmUp } from './CoreSession';
+import { resetWarmUp } from './CoreSession';
 import { VpnConnectGate, waitForNetworkEvidence } from './VpnPresence';
 import { isProfileRestoreInProgress } from './BackupRestoreGate';
-import { tryAcquireProfileLease, releaseProfileLease } from './ProfileOperationLease';
+import { acquireConnectionLease, tryAcquireProfileLease, releaseProfileLease } from './ProfileOperationLease';
 
 const TAG = 'VpnControlService';
 const VPN_CONSENT_DEADLINE_MS = 30000;
@@ -115,10 +115,13 @@ export class VpnControlService {
       hilog.info(0x0000, TAG, '[timing] %{public}s +%{public}dms', label, Date.now() - t0);
     };
     try {
-      // 先等已开始的预热收尾，再获取覆盖快照读取、Load 和 StartClash 的完整租约。
-      await awaitWarmUp();
-      operationToken = tryAcquireProfileLease();
-      if (operationToken === 0) throw new Error(I18n.t('subscription_operation_busy'));
+      // 回前台时，预览、预热或自动检查可能已开始。只在仓库队列外等交接，再读最新快照。
+      operationToken = await acquireConnectionLease();
+      if (operationToken === 0) {
+        lap('profileBusy');
+        throw new Error(I18n.t('subscription_operation_busy'));
+      }
+      lap('profileReady');
       const presentation = await new ProfileRepository(context).listForPresentation();
       const store: ProfileStoreData = presentation.store;
       // 不将未确认的订阅正文用于真实 VPN 连接（包括桌面卡片和自动恢复）。
@@ -134,7 +137,8 @@ export class VpnControlService {
         // A foreground probe may race with a manual disconnect. The shared
         // gate is held here; never restore a user intent that was withdrawn.
         const intent = await session.read();
-        if (!intent.desired || intent.profileId !== store.current) {
+        // 等待配置交接期间，网卡可能已恢复。未知态同样不重建隧道。
+        if (!intent.desired || intent.profileId !== store.current || await isOwnVpnActive() !== false) {
           return;
         }
       }
