@@ -327,13 +327,13 @@ export struct HomePage {
 
   @Builder
   private BrandTitle() {
-    Row() {
-      Column({ space: 4 }) {
-        Text('ClashH').fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('app.color.text_primary'))
-        Text(this.state.currentProfile || $r('app.string.home_no_profile')).fontSize(13)
-          .fontColor($r('app.color.text_secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-      }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+    Row({ space: 10 }) {
       Image($r('app.media.clashh_logo')).width(44).height(44).objectFit(ImageFit.Contain)
+      Column({ space: 4 }) {
+        Text('ClashH').fontSize(22).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_primary'))
+        Text(this.state.currentProfile || $r('app.string.home_no_profile')).fontSize(13)
+          .fontColor($r('sys.color.font_secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+      }.alignItems(HorizontalAlign.Start).layoutWeight(1)
     }
     .width(PageWidth(this.widthBp, this.heightBp)).constraintSize({ maxWidth: 840 })
     .padding({ left: 16, right: 16 })
@@ -351,7 +351,7 @@ export struct HomePage {
     .hideBackButton(true)
     .hideToolBar(true)
     .width('100%').height('100%')
-    .backgroundColor($r('app.color.background'))
+    .backgroundColor($r('sys.color.background_secondary'))
   }
 
   @Builder
@@ -368,7 +368,7 @@ export struct HomePage {
         onViewportChange: (area: Area) => { this.edgeToEdge.measureScroll(area); }
       })
     }
-    .width('100%').height('100%').backgroundColor($r('app.color.background'))
+    .width('100%').height('100%').backgroundColor($r('sys.color.background_secondary'))
     .onAreaChange((_: Area, area: Area) => { this.edgeToEdge.measureSafe(area); })
   }
 
@@ -379,13 +379,13 @@ export struct HomePage {
       Row() {
         Column({ space: 4 }) {
           Text(this.state.connected ? (this.state.currentNode || $r('app.string.home_connected')) :
-            (this.state.currentProfile || $r('app.string.home_no_profile'))).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(this.connectionStatus()).fontSize(11).fontColor($r('app.color.text_secondary'))
+            (this.state.currentProfile || $r('app.string.home_no_profile'))).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(this.connectionStatus()).fontSize(11).fontColor($r('sys.color.font_secondary'))
           if (!this.state.connected && !this.state.connecting && this.connectError.length > 0) {
             Text(this.connectError).fontSize(11).fontColor($r('app.color.error'))
               .maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
             Text($r('app.string.experience_connect_next')).fontSize(11)
-              .fontColor($r('app.color.text_secondary'))
+              .fontColor($r('sys.color.font_secondary'))
           }
         }.layoutWeight(1).alignItems(HorizontalAlign.Start).justifyContent(FlexAlign.Center)
         Button((this.state.connecting || this.reconnecting) ? $r('app.string.home_connecting') :
@@ -398,17 +398,17 @@ export struct HomePage {
           .onClick(() => this.onToggleConnect())
       }
       .padding(16).width('100%').borderRadius(16)
-      .backgroundColor($r('app.color.container_background'))
+      .backgroundColor($r('sys.color.comp_background_primary'))
       .alignItems(VerticalAlign.Center)
 
       if (this.needsConfig() && !this.state.connecting && !this.reconnecting) {
         Column({ space: 6 }) {
           Text($r('app.string.experience_start_title')).fontSize(15).fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_primary'))
+            .fontColor($r('sys.color.font_primary'))
           Text($r('app.string.experience_start_steps')).fontSize(13)
-            .fontColor($r('app.color.text_secondary'))
+            .fontColor($r('sys.color.font_secondary'))
         }.width('100%').alignItems(HorizontalAlign.Start).padding(16)
-          .backgroundColor($r('app.color.container_background')).borderRadius(16)
+          .backgroundColor($r('sys.color.comp_background_primary')).borderRadius(16)
       }
 
       this.TrafficCard()
@@ -421,13 +421,13 @@ export struct HomePage {
     Column({ space: 10 }) {
       Row({ space: 4 }) {
         Text($r('app.string.home_traffic'))
-          .fontSize(17).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
+          .fontSize(17).fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_primary')).layoutWeight(1)
         // 资源对象不能直接和字符串拼接（会变成 [object Object]），标题与数值分开渲染。
         Text($r('app.string.home_session_total'))
-          .fontSize(11).fontColor($r('app.color.text_secondary'))
+          .fontSize(11).fontColor($r('sys.color.font_secondary'))
           .maxLines(1)
         Text(this.formatBytes(this.state.connected && this.traffic.connected ? this.traffic.sessionUp + this.traffic.sessionDown : 0))
-          .fontSize(11).fontColor($r('app.color.text_secondary'))
+          .fontSize(11).fontColor($r('sys.color.font_secondary'))
           .maxLines(1)
       }.width('100%').alignItems(VerticalAlign.Center)
       Row() {
@@ -438,7 +438,7 @@ export struct HomePage {
             .fontColor($r('app.color.speed_up_icon'))
             .maxLines(1)
           Text($r('app.string.home_upload'))
-            .fontSize(11).fontColor($r('app.color.text_secondary'))
+            .fontSize(11).fontColor($r('sys.color.font_secondary'))
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         Column({ space: 4 }) {
           Text(this.formatSpeed(this.state.connected ? this.traffic.down : 0))
@@ -447,10 +447,10 @@ export struct HomePage {
             .fontColor($r('app.color.speed_down_icon'))
             .maxLines(1)
           Text($r('app.string.home_download'))
-            .fontSize(11).fontColor($r('app.color.text_secondary'))
+            .fontSize(11).fontColor($r('sys.color.font_secondary'))
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       }.width('100%')
-      Divider().color($r('app.color.divider')).strokeWidth(1).margin({ top: 4, bottom: 4 })
+      Divider().color($r('sys.color.comp_divider')).strokeWidth(1).margin({ top: 4, bottom: 4 })
       ProfileMonthlyTrafficSection({
         active: this.active && this.appForeground,
         month: this.traffic.trafficMonth,
@@ -460,7 +460,7 @@ export struct HomePage {
     }
     .padding(16)
     .width('100%')
-    .backgroundColor($r('app.color.container_background'))
+    .backgroundColor($r('sys.color.comp_background_primary'))
     .borderRadius(16)
     .alignItems(HorizontalAlign.Start)
   }

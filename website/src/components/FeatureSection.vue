@@ -14,7 +14,7 @@ const tabs = [
     shots: [
       {
         src: '/previews/home.png',
-        label: '首页实景',
+        label: '首页示意',
         alt: 'ClashH 首页界面：顶部为 ClashH 与示例配置，下方是连接按钮、实时流量、流量统计、规则/全局/直连模式、代理分组与悬浮底部胶囊',
         caption: '首页：连接、实时流量、月度统计、分流模式与节点选择',
       },
@@ -28,7 +28,7 @@ const tabs = [
       {
         icon: 'layers',
         title: '本月用了多少，按配置记',
-        text: '每份配置的本机月度用量单独统计，每月 1 日按设备本地时间更新，只记在这台设备上。',
+        text: '本机用量按配置分别统计，每月 1 日按设备时间更新；订阅商提供的套餐余额另行显示，不和本机用量混算。',
       },
       {
         icon: 'route',
@@ -48,7 +48,7 @@ const tabs = [
     icon: 'config',
     ghost: 'Config',
     title: '订阅、文件、扫码，怎么方便怎么来。',
-    desc: '一份订阅链接、一个 YAML 文件，或者直接扫码，都能变成一份随时可切换的配置。',
+    desc: '已有订阅、节点分享链接或本地配置文件都可以尝试导入。相机能扫，相册也能选；导入后点一下配置卡片即可切换。',
     shots: [
       {
         src: '/previews/config.png',
@@ -72,13 +72,13 @@ const tabs = [
     points: [
       {
         icon: 'link',
-        title: '三种导入方式',
+        title: '已有的配置，不用重新抄',
         text: '订阅地址或节点分享链接、本地 Clash / mihomo YAML 文件，或者用相机、相册扫码。',
       },
       {
         icon: 'layers',
         title: '多份配置，一键切换',
-        text: '点击卡片切换，当前配置蓝色边框；左滑编辑、更新或删除，右滑置顶。HTTPS 订阅可开启前台自动检查，更新失败时提供恢复保护。',
+        text: '点击卡片切换，左滑管理或右滑置顶。HTTPS 订阅可单独开启前台检查；更新前保留可恢复副本，遇到失败先尝试还原。',
       },
       {
         icon: 'config',
@@ -186,7 +186,7 @@ function onDialogClick(event) {
 
       <div class="showcase" v-reveal="80">
         <div class="showcase__top">
-          <div class="tabs" role="tablist" aria-label="界面实景分类">
+          <div class="tabs" role="tablist" aria-label="界面示意分类">
             <button
               v-for="(tab, index) in tabs"
               :id="`tab-${tab.id}`"
@@ -207,7 +207,7 @@ function onDialogClick(event) {
           </div>
           <p class="showcase__zoom-hint">
             <AppIcon name="search" :size="15" />
-            点击截图放大查看
+            点击查看界面示意（布局更新中）
           </p>
         </div>
 
@@ -226,7 +226,7 @@ function onDialogClick(event) {
                 <img
                   :key="activeShot.src"
                   :src="activeShot.src"
-                  :alt="activeShot.alt"
+                  :alt="'历史版本界面示意：' + activeShot.alt"
                   width="1257"
                   height="2048"
                   decoding="async"
@@ -277,7 +277,7 @@ function onDialogClick(event) {
                     完整功能指南
                     <AppIcon name="arrow-up-right" :size="15" />
                   </a>
-                  <span>截图不代表真机连通性、性能或兼容性结论</span>
+                  <span>界面示意基于历史版本，标题与设置布局以当前应用为准；不代表真机连通性、性能或兼容性结论</span>
                 </div>
               </div>
             </Transition>
@@ -291,7 +291,7 @@ function onDialogClick(event) {
         <button class="lightbox__close" type="button" aria-label="关闭截图预览" @click="closeLightbox">
           <AppIcon name="close" :size="20" />
         </button>
-        <img :src="modalShot.src" :alt="modalShot.alt" width="1257" height="2048" />
+        <img :src="modalShot.src" :alt="'历史版本界面示意：' + modalShot.alt" width="1257" height="2048" />
         <p class="lightbox__meta">
           <b>{{ modalShot.label }}</b>
           {{ modalShot.caption }}

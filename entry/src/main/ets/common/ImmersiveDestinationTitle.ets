@@ -6,9 +6,9 @@ export function immersiveDestinationTitle(): NavigationTitleOptions {
   const titleText: TextModifier = new TextModifier();
   titleText.fontSize(20);
   titleText.fontWeight(FontWeight.Bold);
-  titleText.fontColor($r('app.color.text_primary'));
+  titleText.fontColor($r('sys.color.font_primary'));
   const options: NavigationTitleOptions = {
-    backgroundColor: $r('app.color.background'),
+    backgroundColor: $r('sys.color.background_secondary'),
     paddingStart: LengthMetrics.vp(12),
     mainTitleModifier: titleText
   };

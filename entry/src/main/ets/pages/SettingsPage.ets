@@ -1,12 +1,14 @@
+import { AppearanceChoice } from '../components/AppearanceChoice';
 import { showClashToast, showClashDialog, clashDialogMaterial, clashDialogWidth } from '../common/ClashPopup';
 // SettingsPage：设置页，使用原生 Navigation 栈式标题栏。
 
-import { immersiveDestinationTitle } from '../common/ImmersiveDestinationTitle';
+import { immersiveRootTitle, ROOT_TITLE_HEIGHT } from '../common/ImmersiveDestinationTitle';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import { ConfigurationConstant } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
 import { i18n } from '@kit.LocalizationKit';
-import { promptAction, window } from '@kit.ArkUI';
+import { promptAction, window, uiMaterial } from '@kit.ArkUI';
 import { ClashClient, ClashClientState, I18n, RpcMethod } from 'proxy_core';
 
 type SettingAction = 'language' | 'theme' | 'dns' | 'port' | 'domestic' | 'about';
@@ -32,10 +34,10 @@ function SettingsEditorDialog(args: SettingsEditorArgs) {
         Text(args.title)
           .width('100%').textAlign(TextAlign.Center)
           .fontSize(20).fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.text_primary'))
+          .fontColor($r('sys.color.font_primary'))
         Text(args.description)
           .width('100%').textAlign(TextAlign.Center)
-          .fontSize(14).fontColor($r('app.color.text_secondary'))
+          .fontSize(14).fontColor($r('sys.color.font_secondary'))
       }.width('100%')
 
       TextInput({ placeholder: args.placeholder, text: args.value })
@@ -44,18 +46,18 @@ function SettingsEditorDialog(args: SettingsEditorArgs) {
         .maxLength(args.numeric ? 5 : 1024)
         .enterKeyType(EnterKeyType.Done)
         .height(48).fontSize(args.numeric ? 18 : 15).padding(12).borderRadius(12)
-        .fontColor($r('app.color.text_primary'))
-        .placeholderColor($r('app.color.text_secondary'))
+        .fontColor($r('sys.color.font_primary'))
+        .placeholderColor($r('sys.color.font_secondary'))
         .backgroundColor($r('app.color.dialog_input_fill'))
         .onChange((value: string) => args.onChange(value))
         .onSubmit(() => args.onSave())
 
-      Divider().width('100%').color($r('app.color.text_tertiary')).opacity(0.22)
+      Divider().width('100%').color($r('sys.color.font_tertiary')).opacity(0.22)
       Row({ space: 12 }) {
         Button($r('app.string.common_cancel'), { buttonStyle: ButtonStyleMode.TEXTUAL }).layoutWeight(1).height(48)
-          .fontColor($r('app.color.text_primary'))
+          .fontColor($r('sys.color.font_primary'))
           .onClick(() => args.onCancel())
-        Divider().vertical(true).height(20).color($r('app.color.text_tertiary')).opacity(0.35)
+        Divider().vertical(true).height(20).color($r('sys.color.font_tertiary')).opacity(0.35)
           .hitTestBehavior(HitTestMode.None)
         Button($r('app.string.common_save'), { buttonStyle: ButtonStyleMode.TEXTUAL }).layoutWeight(1).height(48)
           .fontColor($r('app.color.brand'))
@@ -79,6 +81,7 @@ const KEY_MODE = 'mode';
 const SETTINGS_COPY_KEYS: string[] = [
   'settings_page_title',
   'settings_group_general',
+  'settings_group_appearance',
   'settings_group_advanced',
   'settings_group_about',
   'settings_item_language',
@@ -116,7 +119,7 @@ const SETTINGS_COPY_KEYS: string[] = [
 
 @Component
 export struct SettingsPage {
-  private destinationTitle: NavigationTitleOptions = immersiveDestinationTitle();
+  private destinationTitle: NavigationTitleOptions = immersiveRootTitle();
   onOpenAbout: () => void = () => {};
   @State language: string = 'auto';
   @State private pageCopy: Record<string, string> = {};
@@ -214,8 +217,6 @@ export struct SettingsPage {
 
   onItemClick(action: SettingAction): void {
     switch (action) {
-      case 'language': this.pickLanguage(); break;
-      case 'theme': this.pickTheme(); break;
       case 'dns': this.openDnsEditor(); break;
       case 'port': this.openPortEditor(); break;
       case 'domestic': this.toggleDomesticDirect(); break;
@@ -223,19 +224,11 @@ export struct SettingsPage {
     }
   }
 
-  async pickLanguage(): Promise<void> {
+  private async chooseLanguage(index: number): Promise<void> {
     try {
-      const result = await showClashDialog(this.getUIContext(), {
-        title: this.pageText('settings_pick_language'),
-        buttons: [
-          { text: this.pageText('settings_follow_system'), color: this.language === 'auto' ? $r('app.color.brand') : $r('app.color.text_primary') },
-          { text: this.pageText('settings_language_zh'), color: this.language === 'zh-CN' ? $r('app.color.brand') : $r('app.color.text_primary') },
-          { text: 'English', color: this.language === 'en-US' ? $r('app.color.brand') : $r('app.color.text_primary') },
-        ]
-      }, SETTINGS_MODAL_TINT);
       const choices: string[] = ['auto', 'zh-CN', 'en-US'];
-      if (result.index < 0 || result.index >= choices.length) return;
-      const nextLanguage: string = choices[result.index];
+      if (index < 0 || index >= choices.length) return;
+      const nextLanguage: string = choices[index];
       const previousLanguage: string = this.language;
       if (!await this.saveKey(KEY_LANGUAGE, nextLanguage)) return;
       try {
@@ -260,26 +253,43 @@ export struct SettingsPage {
     }
   }
 
-  async pickTheme(): Promise<void> {
+  private async chooseTheme(index: number): Promise<void> {
     try {
-      const result = await showClashDialog(this.getUIContext(), {
-        title: this.pageText('settings_pick_theme'),
-        buttons: [
-          { text: this.pageText('settings_follow_system'), color: this.theme === 'auto' ? $r('app.color.brand') : $r('app.color.text_primary') },
-          { text: this.pageText('settings_theme_light'), color: this.theme === 'light' ? $r('app.color.brand') : $r('app.color.text_primary') },
-          { text: this.pageText('settings_theme_dark'), color: this.theme === 'dark' ? $r('app.color.brand') : $r('app.color.text_primary') },
-        ]
-      }, SETTINGS_MODAL_TINT);
       const choices: string[] = ['auto', 'light', 'dark'];
-      if (result.index < 0 || result.index >= choices.length) return;
-      const nextTheme: string = choices[result.index];
+      if (index < 0 || index >= choices.length) return;
+      const nextTheme: string = choices[index];
       if (!await this.saveKey(KEY_THEME, nextTheme)) return;
       this.theme = nextTheme;
       this.applyTheme(this.theme);
       this.toast(I18n.t('settings_theme_switched', this.themeLabel(this.theme)));
     } catch (error) {
-      console.warn('[Settings] 切换外观失败: ' + (error as Error).message);
+      console.warn('[Settings] 切换主题失败: ' + (error as Error).message);
     }
+  }
+
+  private selectMaterial(): SystemUiMaterial | undefined {
+    try {
+      if (deviceInfo.sdkApiVersion >= 26 && deviceInfo.apiAvailable('26.0.0') && uiMaterial.isImmersiveMaterialSupported()) {
+        return new uiMaterial.ImmersiveMaterial({
+          style: uiMaterial.ImmersiveStyle.THICK
+        });
+      }
+    } catch (_) {}
+    return undefined;
+  }
+
+  @Builder
+  private AppearanceRow(theme: boolean) {
+    AppearanceChoice({
+      label: this.pageText(theme ? 'settings_item_theme' : 'settings_item_language'),
+      choices: theme ? [
+        this.pageText('settings_follow_system'), this.pageText('settings_theme_light'), this.pageText('settings_theme_dark')
+      ] : [this.pageText('settings_follow_system'), '简体中文', 'English'],
+      selectedIndex: theme ? ['auto', 'light', 'dark'].indexOf(this.theme) :
+        ['auto', 'zh-CN', 'en-US'].indexOf(this.language),
+      menuMaterial: this.selectMaterial(),
+      onSelect: (index: number) => { if (theme) this.chooseTheme(index); else this.chooseLanguage(index); }
+    })
   }
 
   private async editorWidth(): Promise<Dimension> {
@@ -347,7 +357,7 @@ export struct SettingsPage {
       if (material !== undefined) {
         options.systemMaterial = material;
       } else {
-        options.backgroundColor = $r('app.color.container_background');
+        options.backgroundColor = $r('sys.color.comp_background_primary');
         options.backgroundBlurStyle = BlurStyle.NONE;
       }
       const id: number = await this.getUIContext().getPromptAction().openCustomDialog(options);
@@ -517,11 +527,12 @@ export struct SettingsPage {
         List({ space: 10 }) {
           ListItem() {
             Column({ space: 6 }) {
-              this.GroupTitle('settings_group_general')
+              this.GroupTitle('settings_group_appearance')
               Column({ space: 0 }) {
-                this.SettingRow($r('sys.symbol.globe_and_keyboard'), 'settings_item_language', 'language')
-                this.SettingRow($r('sys.symbol.paintbrush_fill'), 'settings_item_theme', 'theme')
-              }.width('100%').backgroundColor($r('app.color.container_background')).borderRadius(12).clip(true)
+                this.AppearanceRow(true)
+                Divider().color($r('sys.color.comp_divider')).margin({ left: 16, right: 16 })
+                this.AppearanceRow(false)
+              }.width('100%').backgroundColor($r('sys.color.comp_background_primary')).borderRadius(12).clip(true)
             }.width('100%').alignItems(HorizontalAlign.Start)
           }
           ListItem() {
@@ -531,9 +542,9 @@ export struct SettingsPage {
                 this.SettingRow($r('sys.symbol.wifi_router_fill'), 'settings_item_dns', 'dns')
                 this.SettingRow($r('sys.symbol.connection'), 'settings_item_port', 'port')
                 this.SettingRow($r('sys.symbol.network_acceleration'), 'settings_item_domestic', 'domestic')
-              }.width('100%').backgroundColor($r('app.color.container_background')).borderRadius(12).clip(true)
+              }.width('100%').backgroundColor($r('sys.color.comp_background_primary')).borderRadius(12).clip(true)
               Text(this.pageText('experience_settings_hint')).fontSize(12)
-                .width('100%').padding({ left: 4, right: 4 }).fontColor($r('app.color.text_secondary'))
+                .width('100%').padding({ left: 4, right: 4 }).fontColor($r('sys.color.font_secondary'))
             }.width('100%').alignItems(HorizontalAlign.Start)
           }
           ListItem() {
@@ -541,11 +552,11 @@ export struct SettingsPage {
               this.GroupTitle('settings_group_about')
               Column({ space: 0 }) {
                 this.SettingRow($r('sys.symbol.info_circle_fill'), 'about_title', 'about')
-              }.width('100%').backgroundColor($r('app.color.container_background')).borderRadius(12).clip(true)
+              }.width('100%').backgroundColor($r('sys.color.comp_background_primary')).borderRadius(12).clip(true)
             }.width('100%').alignItems(HorizontalAlign.Start)
           }
         }
-        .padding({ left: 12, right: 12, top: 12, bottom: 24 })
+        .padding({ left: 12, right: 12, bottom: 24 }).contentStartOffset(ROOT_TITLE_HEIGHT + 12)
         .width('100%').constraintSize({ maxWidth: 840 }).layoutWeight(1).scrollBar(BarState.Off)
       }.width('100%').height('100%').alignItems(HorizontalAlign.Center)
     }
@@ -553,22 +564,22 @@ export struct SettingsPage {
     .hideBackButton(false)
     .width('100%')
     .height('100%')
-    .backgroundColor($r('app.color.background'))
+    .backgroundColor($r('sys.color.background_secondary'))
   }
 
   @Builder
   GroupTitle(title: string) {
-    Text(this.pageText(title)).fontSize(12).fontColor($r('app.color.text_secondary')).width('100%').padding({ left: 4 })
+    Text(this.pageText(title)).fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%').padding({ left: 4 })
   }
 
   @Builder
   SettingRow(icon: Resource, title: string, action: SettingAction) {
     Row({ space: 12 }) {
       SymbolGlyph(icon).fontSize(21).fontColor([$r('app.color.brand')])
-      Text(this.pageText(title)).fontSize(15).layoutWeight(1).fontColor($r('app.color.text_primary'))
-      Text(this.settingValue(action)).fontSize(13).fontColor($r('app.color.text_secondary'))
+      Text(this.pageText(title)).fontSize(15).layoutWeight(1).fontColor($r('sys.color.font_primary'))
+      Text(this.settingValue(action)).fontSize(13).fontColor($r('sys.color.font_secondary'))
         .constraintSize({ maxWidth: '48%' }).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-      SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(15).fontColor([$r('app.color.text_secondary')])
+      SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(15).fontColor([$r('sys.color.font_secondary')])
     }.padding(14).width('100%').onClick(() => this.onItemClick(action))
       .accessibilityGroup(true).focusable(true)
   }

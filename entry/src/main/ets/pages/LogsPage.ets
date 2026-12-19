@@ -170,8 +170,8 @@ export struct LogsPage {
   colorForLevel(level: string): ResourceColor {
     if (level === 'error') return $r('app.color.error');
     if (level === 'warning') return $r('app.color.warning');
-    if (level === 'debug') return $r('app.color.text_secondary');
-    return $r('app.color.text_primary');
+    if (level === 'debug') return $r('sys.color.font_secondary');
+    return $r('sys.color.font_primary');
   }
 
   filteredItems(): LogItem[] {
@@ -246,13 +246,13 @@ export struct LogsPage {
           Row({ space: 4 }) {
             Text($r('app.string.logs_mask_toggle'))
               .fontSize(12)
-              .fontColor(this.maskOn ? Color.White : $r('app.color.text_secondary'))
+              .fontColor(this.maskOn ? Color.White : $r('sys.color.font_secondary'))
             Text(this.maskOn ? $r('app.string.logs_on') : $r('app.string.logs_off'))
               .fontSize(12)
-              .fontColor(this.maskOn ? Color.White : $r('app.color.text_secondary'))
+              .fontColor(this.maskOn ? Color.White : $r('sys.color.font_secondary'))
           }
           .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-          .backgroundColor(this.maskOn ? $r('app.color.brand') : $r('app.color.container_background'))
+          .backgroundColor(this.maskOn ? $r('app.color.brand') : $r('sys.color.comp_background_primary'))
           .borderRadius(14)
           .accessibilityText($r('app.string.logs_mask_toggle'))
           .accessibilityDescription(this.maskOn ? $r('app.string.logs_on') : $r('app.string.logs_off'))
@@ -260,9 +260,9 @@ export struct LogsPage {
           ForEach(this.levels, (lv: string) => {
             Text(lv.toUpperCase())
               .fontSize(12)
-              .fontColor(this.level === lv ? Color.White : $r('app.color.text_secondary'))
+              .fontColor(this.level === lv ? Color.White : $r('sys.color.font_secondary'))
               .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-              .backgroundColor(this.level === lv ? $r('app.color.brand') : $r('app.color.container_background'))
+              .backgroundColor(this.level === lv ? $r('app.color.brand') : $r('sys.color.comp_background_primary'))
               .borderRadius(14)
               .accessibilityText(lv.toUpperCase())
               .onClick(() => { this.level = lv; })
@@ -272,7 +272,7 @@ export struct LogsPage {
         if (this.items.length > 0) {
           Row() {
             Text($r('app.string.logs_count', this.items.length))
-              .fontSize(12).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+              .fontSize(12).fontColor($r('sys.color.font_secondary')).layoutWeight(1)
             Button($r('app.string.logs_clear'), { type: ButtonType.Normal })
               .buttonStyle(ButtonStyleMode.TEXTUAL).height(40).onClick(() => { this.items = []; })
           }.width('100%').padding({ left: 12, right: 12 })
@@ -281,7 +281,7 @@ export struct LogsPage {
           Column() {
             Text(this.client.getState() === ClashClientState.Connected ?
               $r('app.string.logs_empty') : $r('app.string.logs_core_unavailable'))
-              .fontSize(14).fontColor($r('app.color.text_secondary'))
+              .fontSize(14).fontColor($r('sys.color.font_secondary'))
           }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
         } else {
           List({ space: 4 }) {
@@ -289,7 +289,7 @@ export struct LogsPage {
               ListItem() {
                 Row({ space: 8 }) {
                   Text(item.level.toUpperCase()).fontSize(10).fontColor(this.colorForLevel(item.level)).width(56)
-                  Text(item.time).fontSize(11).fontColor($r('app.color.text_secondary')).width(64)
+                  Text(item.time).fontSize(11).fontColor($r('sys.color.font_secondary')).width(64)
                   Text(this.displayPayload(item)).fontSize(12).layoutWeight(1).fontColor(this.colorForLevel(item.level))
                 }.padding({ left: 12, right: 12, top: 6, bottom: 6 }).width('100%')
               }
@@ -304,6 +304,6 @@ export struct LogsPage {
     .onHidden(() => this.setPageShown(false))
     .title($r('app.string.logs_title'), this.destinationTitle)
     .hideBackButton(false)
-    .width('100%').height('100%').backgroundColor($r('app.color.background'))
+    .width('100%').height('100%').backgroundColor($r('sys.color.background_secondary'))
   }
 }

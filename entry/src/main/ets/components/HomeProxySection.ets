@@ -209,7 +209,7 @@ export struct HomeProxySection {
         .padding({ top: row.kind === 'overview' ? this.topInset : 0,
           bottom: row.kind === 'overview' ? 12 : (row.kind === 'mode' ? 10 : 0) })
         .backgroundColor(row.kind === 'overview' || row.kind === 'mode' ? Color.Transparent :
-          $r('app.color.container_background'))
+          $r('sys.color.comp_background_primary'))
         .borderRadius({ topLeft: row.kind === 'intro' ? 16 : 0, topRight: row.kind === 'intro' ? 16 : 0,
           bottomLeft: row.last || (row.kind === 'intro' && this.groupCount === 0) ? 16 : 0,
           bottomRight: row.last || (row.kind === 'intro' && this.groupCount === 0) ? 16 : 0 })
@@ -231,7 +231,7 @@ export struct HomeProxySection {
     Column() {
       Text(this.modeHint())
         .fontSize(11)
-        .fontColor($r('app.color.text_secondary'))
+        .fontColor($r('sys.color.font_secondary'))
         .width('100%')
         .padding({ left: 16, right: 16, top: 14 })
 
@@ -239,27 +239,27 @@ export struct HomeProxySection {
       Row({ space: 8 }) {
         Text($r('app.string.home_profile'))
           .fontSize(12)
-          .fontColor($r('app.color.text_secondary'))
+          .fontColor($r('sys.color.font_secondary'))
         Text(this.currentProfile || $r('app.string.home_no_profile'))
           .fontSize(13)
           .layoutWeight(1)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .fontColor($r('app.color.text_secondary'))
+          .fontColor($r('sys.color.font_secondary'))
         SymbolGlyph($r('sys.symbol.chevron_right'))
           .fontSize(14)
-          .fontColor([$r('app.color.text_secondary')])
+          .fontColor([$r('sys.color.font_secondary')])
       }
       .width('100%').padding({ left: 16, right: 16, top: 8, bottom: 12 })
       .onClick(() => this.onGoConfig())
 
-      Divider().color($r('app.color.divider')).strokeWidth(1)
+      Divider().color($r('sys.color.comp_divider')).strokeWidth(1)
       if (this.loading) {
         Row({ space: 10 }) {
           LoadingProgress().width(20).height(20)
           Text($r('app.string.home_proxy_loading'))
             .fontSize(13)
-            .fontColor($r('app.color.text_secondary'))
+            .fontColor($r('sys.color.font_secondary'))
         }
         .padding(16)
         .width('100%')
@@ -268,7 +268,7 @@ export struct HomeProxySection {
         Column({ space: 10 }) {
           Text(this.waitingForCore ? $r('app.string.home_proxy_waiting') : $r('app.string.home_proxy_load_failed'))
             .fontSize(13)
-            .fontColor($r('app.color.text_secondary'))
+            .fontColor($r('sys.color.font_secondary'))
             .textAlign(TextAlign.Center)
           Button($r('app.string.home_proxy_retry'))
             .height(32)
@@ -283,7 +283,7 @@ export struct HomeProxySection {
         Column({ space: 10 }) {
           Text($r('app.string.home_no_profile'))
             .fontSize(13)
-            .fontColor($r('app.color.text_secondary'))
+            .fontColor($r('sys.color.font_secondary'))
           Button($r('app.string.home_go_config'))
             .height(34)
             .fontSize(13)
@@ -297,7 +297,7 @@ export struct HomeProxySection {
         Column({ space: 10 }) {
           Text($r('app.string.home_proxy_empty'))
             .fontSize(13)
-            .fontColor($r('app.color.text_secondary'))
+            .fontColor($r('sys.color.font_secondary'))
         }
         .padding(16)
         .width('100%')
@@ -316,8 +316,8 @@ export struct HomeProxySection {
           .borderRadius(14)
           .fontSize(15)
           .fontWeight(FontWeight.Medium)
-          .fontColor(this.mode === mode ? Color.White : $r('app.color.text_primary'))
-          .backgroundColor(this.mode === mode ? $r('app.color.brand') : $r('app.color.container_background'))
+          .fontColor(this.mode === mode ? Color.White : $r('sys.color.font_primary'))
+          .backgroundColor(this.mode === mode ? $r('app.color.brand') : $r('sys.color.comp_background_primary'))
           .accessibilityChecked(this.mode === mode)
           .onClick(() => { this.vm.setMode(mode); })
       }, (m: string) => m)
@@ -330,7 +330,7 @@ export struct HomeProxySection {
   private GroupHeader(row: HomeProxyListRow) {
     Column() {
       if (!row.first) {
-        Divider().color($r('app.color.divider')).strokeWidth(1)
+        Divider().color($r('sys.color.comp_divider')).strokeWidth(1)
       }
       // 组头（点击展开/收起）
       Row() {
@@ -346,7 +346,7 @@ export struct HomeProxySection {
         // 当前选中：规则模式下为该组的选中，非全局出口。
         Text(row.current)
           .fontSize(11)
-          .fontColor($r('app.color.text_secondary'))
+          .fontColor($r('sys.color.font_secondary'))
           .margin({ right: 8 })
           .constraintSize({ maxWidth: '28%' })
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -354,10 +354,10 @@ export struct HomeProxySection {
         if (row.testing) {
           Row({ space: 5 }) {
             LoadingProgress().width(14).height(14)
-              .color($r('app.color.text_primary'))
+              .color($r('sys.color.font_primary'))
             Text($r('app.string.proxy_latency_testing'))
               .fontSize(11)
-              .fontColor($r('app.color.text_secondary'))
+              .fontColor($r('sys.color.font_secondary'))
           }
           .height(26)
           .padding({ left: 10, right: 10 })
@@ -372,7 +372,7 @@ export struct HomeProxySection {
             .fontSize(11)
             .type(ButtonType.Capsule)
             .backgroundColor($r('app.color.button_container_background'))
-            .fontColor($r('app.color.text_primary'))
+            .fontColor($r('sys.color.font_primary'))
             .onClick(() => {
               this.markInnerClick();
               this.testGroup(row.group);
@@ -381,7 +381,7 @@ export struct HomeProxySection {
         // 展开箭头
         Text(row.expanded ? '▾' : '▸')
           .fontSize(14)
-          .fontColor($r('app.color.text_secondary'))
+          .fontColor($r('sys.color.font_secondary'))
           .margin({ left: 6 })
       }
       .width('100%')
@@ -402,7 +402,7 @@ export struct HomeProxySection {
         .layoutWeight(1)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .fontColor((row.selected) ? $r('app.color.brand') : $r('app.color.text_primary'))
+        .fontColor((row.selected) ? $r('app.color.brand') : $r('sys.color.font_primary'))
       if (row.testing) {
         LoadingProgress().width(14).height(14)
       } else {
@@ -432,14 +432,14 @@ export struct HomeProxySection {
   delayColor(row: HomeProxyListRow): ResourceColor {
     const state = row.delayState;
     if (state === 'unknown' || state === 'stale') {
-      return $r('app.color.text_secondary');
+      return $r('sys.color.font_secondary');
     }
     if (state === 'timeout') {
       return $r('app.color.error');
     }
     const delay = row.delay;
     if (delay === undefined) {
-      return $r('app.color.text_secondary');
+      return $r('sys.color.font_secondary');
     }
     if (delay <= DELAY_GOOD_MS) {
       return $r('app.color.success');

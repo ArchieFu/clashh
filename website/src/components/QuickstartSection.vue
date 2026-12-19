@@ -22,14 +22,14 @@ const steps = [
     short: '准备电脑',
     icon: 'download',
     title: '在电脑上装好 DevEco Studio',
-    desc: '目前安装 ClashH 需要一台电脑帮一次忙。先到华为开发者官网下载并安装 DevEco Studio（免费），这是把 ClashH 装进鸿蒙手机要用的官方工具。',
+    desc: '目前 ClashH 只发布源码，需要在电脑上从源码构建并签名。先到华为开发者官网下载并安装 DevEco Studio（免费），这是把 ClashH 装进鸿蒙手机要用的官方工具。',
     need: '一台电脑 + DevEco Studio',
     items: [
       'Windows 或 macOS 电脑，留出足够磁盘空间',
       '从华为开发者官网下载并安装 DevEco Studio',
       '按华为官方说明，在手机上开启开发者模式并连接电脑',
     ],
-    note: '第一次安装需要电脑配合，装好之后日常使用不再需要它。',
+    note: '安装与自行构建更新时需要电脑。日常连接和切换配置在手机上即可完成。',
   },
   {
     id: 'install',
@@ -53,19 +53,19 @@ const steps = [
     short: '导入连接',
     icon: 'rocket',
     title: '打开 ClashH，导入配置并连接',
-    desc: '打开应用，在「配置」里用订阅链接、YAML 文件或二维码导入配置；回到「首页」选好规则 / 全局 / 直连，点「连接」，再按系统提示允许 VPN 授权。',
+    desc: '在「配置」导入已有配置并点选它，再回到「首页」连接。首次使用可以先选规则模式，按系统提示允许 VPN 授权。',
     need: '导入配置 → 点连接 → 允许 VPN',
     items: [
       '在「配置」导入订阅、YAML 文件或二维码',
       '确认配置旁出现「当前」标记',
       '回「首页」选好模式，点「连接」并允许系统 VPN 授权',
-      '在桌面添加 2×1 卡片，以后点小火箭就能连接',
+      '设备支持时，可添加 2×1 桌面卡片，方便以后快速连接或断开',
     ],
     note: '直连模式不会断开系统 VPN；要停止 VPN，请点「断开」。',
   },
 ];
 
-const requirements = ['HarmonyOS 6.1 及以上', 'ARM64 真机', '需要一台电脑配合首次安装', '开源免费 · 不附带节点'];
+const requirements = ['HarmonyOS 6.1 及以上', 'ARM64 真机', '电脑本地构建与签名', '开源免费 · 不附带节点'];
 
 const active = ref(0);
 const activeStep = computed(() => steps[active.value]);
@@ -103,7 +103,7 @@ function onStepKeydown(event, index) {
           <p class="kicker">怎么安装</p>
           <h2 id="quickstart-title" class="section-title">四步，把它装进手机。</h2>
           <p class="section-lead">
-            目前 ClashH 只发布源码，没有一键安装包。普通用户照着下面的顺序准备就行；懂技术的朋友可以直接去 GitHub 看文档。
+            目前 ClashH 只发布源码，不提供预编译安装包。准备好鸿蒙设备、自备配置和电脑后，按仓库指南完成构建、签名与安装。
           </p>
           <ul class="quickstart__req" aria-label="安装前需要准备">
             <li v-for="item in requirements" :key="item">{{ item }}</li>

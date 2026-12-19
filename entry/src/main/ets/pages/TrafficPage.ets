@@ -10,7 +10,7 @@ struct TrafficCard {
   build() {
     Column() {
       this.content();
-    }.width('100%').padding(12).backgroundColor($r('app.color.container_background')).borderRadius(10);
+    }.width('100%').padding(12).backgroundColor($r('sys.color.comp_background_primary')).borderRadius(10);
   }
 }
 
@@ -71,7 +71,7 @@ export struct TrafficPage {
   @Builder
   private directionTotal(label: Resource, bytes: number, color: ResourceColor) {
     Column({ space: 4 }) {
-      Text(label).fontSize(13).fontColor($r('app.color.text_tertiary'))
+      Text(label).fontSize(13).fontColor($r('sys.color.font_tertiary'))
       Text(this.formatBytes(bytes)).fontSize(18).fontWeight(FontWeight.Medium).fontColor(color)
     }.layoutWeight(1).alignItems(HorizontalAlign.Start)
   }
@@ -80,7 +80,7 @@ export struct TrafficPage {
     NavDestination() {
       if (!this.state.connected) {
         Column() {
-          Text($r('app.string.traffic_connect_hint')).fontSize(14).fontColor($r('app.color.text_tertiary'))
+          Text($r('app.string.traffic_connect_hint')).fontSize(14).fontColor($r('sys.color.font_tertiary'))
             .textAlign(TextAlign.Center)
         }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
           .padding({ left: 18, right: 18 })
@@ -90,7 +90,7 @@ export struct TrafficPage {
             TrafficCard() {
               Column({ space: 6 }) {
                 Text($r('app.string.traffic_session_total'))
-                  .fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_tertiary'))
+                  .fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_tertiary'))
                 Text(this.formatBytes(this.state.sessionUp + this.state.sessionDown))
                   .fontSize(30).fontWeight(FontWeight.Bold).maxLines(1).minFontSize(20)
               }.width('100%').alignItems(HorizontalAlign.Start)
@@ -107,6 +107,6 @@ export struct TrafficPage {
     .onHidden(() => this.setPageShown(false))
     .title($r('app.string.traffic_page_title'), this.destinationTitle)
     .hideBackButton(false)
-    .width('100%').height('100%').backgroundColor($r('app.color.background'))
+    .width('100%').height('100%').backgroundColor($r('sys.color.background_secondary'))
   }
 }

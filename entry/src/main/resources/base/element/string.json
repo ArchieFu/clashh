@@ -2367,6 +2367,10 @@
     {
       "name": "about_version",
       "value": "版本"
+    },
+    {
+      "name": "settings_group_appearance",
+      "value": "外观"
     }
   ]
 }

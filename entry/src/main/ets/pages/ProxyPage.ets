@@ -159,7 +159,7 @@ export struct ProxyPage {
   delayColor(name: string): ResourceColor {
     const display: DelayDisplay = this.vm.delayDisplay(name, this.delayNow);
     if (display.state === 'timeout') return $r('app.color.error');
-    if (display.state !== 'fresh') return $r('app.color.text_tertiary');
+    if (display.state !== 'fresh') return $r('sys.color.font_tertiary');
     if (display.value <= DELAY_GOOD_MS) return $r('app.color.success');
     if (display.value <= DELAY_FAIR_MS) return $r('app.color.warning');
     return $r('app.color.error');
@@ -198,7 +198,7 @@ export struct ProxyPage {
       }
       Text($r('app.string.proxy_tap_delay_hint'))
         .fontSize(11)
-        .fontColor($r('app.color.text_tertiary'))
+        .fontColor($r('sys.color.font_tertiary'))
         .padding({ left: 12, right: 12, top: 2, bottom: 2 })
         .width('100%')
 
@@ -208,7 +208,7 @@ export struct ProxyPage {
           LoadingProgress().width(28).height(28)
           Text($r('app.string.proxy_loading_groups'))
             .fontSize(13)
-            .fontColor($r('app.color.text_tertiary'))
+            .fontColor($r('sys.color.font_tertiary'))
         }
         .width('100%')
         .layoutWeight(1)
@@ -217,10 +217,10 @@ export struct ProxyPage {
         Column() {
           SymbolGlyph(this.hasProfile ? $r('sys.symbol.exclamationmark_circle') : $r('sys.symbol.doc_text'))
             .fontSize(28)
-            .fontColor([$r('app.color.text_tertiary')])
+            .fontColor([$r('sys.color.font_tertiary')])
           Text(this.emptyMessage())
             .fontSize(13)
-            .fontColor($r('app.color.text_tertiary'))
+            .fontColor($r('sys.color.font_tertiary'))
             .margin({ top: 8 })
           if (this.hasProfile && this.error.length > 0) {
             Button($r('app.string.home_proxy_retry'))
@@ -251,7 +251,7 @@ export struct ProxyPage {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor($r('app.color.background'))
+    .backgroundColor($r('sys.color.background_secondary'))
   }
 
   @Builder
@@ -260,7 +260,7 @@ export struct ProxyPage {
       ForEach(this.modes, (mode: string) => {
         Text(this.modeLabel(mode))
           .fontSize(13)
-          .fontColor(this.mode === mode ? Color.White : $r('app.color.text_secondary'))
+          .fontColor(this.mode === mode ? Color.White : $r('sys.color.font_secondary'))
           .padding({ left: isWidePhoneBreakpoint(this.widthBp) ? 11 : 14,
             right: isWidePhoneBreakpoint(this.widthBp) ? 11 : 14,
             top: 6, bottom: 6 })
@@ -325,17 +325,17 @@ export struct ProxyPage {
         // 当前选中
         Text(group.now ?? '--')
           .fontSize(11)
-          .fontColor($r('app.color.text_secondary'))
+          .fontColor($r('sys.color.font_secondary'))
           .margin({ right: 8 })
           .maxLines(1)
         // 批量测速：进行中显示转圈（测速 ≠ 健康检查）
         if (this.testingGroup === group.name) {
           Row({ space: 5 }) {
             LoadingProgress().width(14).height(14)
-              .color($r('app.color.text_primary'))
+              .color($r('sys.color.font_primary'))
             Text($r('app.string.proxy_latency_testing'))
               .fontSize(11)
-              .fontColor($r('app.color.text_secondary'))
+              .fontColor($r('sys.color.font_secondary'))
           }
           .height(26)
           .padding({ left: 10, right: 10 })
@@ -347,13 +347,13 @@ export struct ProxyPage {
             .fontSize(11)
             .type(ButtonType.Capsule)
             .backgroundColor($r('app.color.button_container_background'))
-            .fontColor($r('app.color.text_primary'))
+            .fontColor($r('sys.color.font_primary'))
             .onClick(() => { this.vm.testGroup(group); })
         }
         // 展开箭头
         Text(this.expandedNames.includes(group.name) ? '▾' : '▸')
           .fontSize(14)
-          .fontColor($r('app.color.text_tertiary'))
+          .fontColor($r('sys.color.font_tertiary'))
           .margin({ left: 6 })
       }
       .width('100%')
@@ -368,7 +368,7 @@ export struct ProxyPage {
       }
     }
     .width('100%')
-    .backgroundColor($r('app.color.container_background'))
+    .backgroundColor($r('sys.color.comp_background_primary'))
     .borderRadius(14)
     .clip(true)
     .alignItems(HorizontalAlign.Start)
@@ -385,7 +385,7 @@ export struct ProxyPage {
         .layoutWeight(1)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .fontColor((group.now === name) ? $r('app.color.brand') : $r('app.color.text_primary'))
+        .fontColor((group.now === name) ? $r('app.color.brand') : $r('sys.color.font_primary'))
       if (this.testingNames.includes(name)) {
         LoadingProgress().width(14).height(14)
       } else {

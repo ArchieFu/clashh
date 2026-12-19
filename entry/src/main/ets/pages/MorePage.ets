@@ -83,7 +83,7 @@ export struct MorePage {
     .navDestination(this.ToolDestination)
     .width('100%')
     .height('100%')
-    .backgroundColor($r('app.color.background'))
+    .backgroundColor($r('sys.color.background_secondary'))
   }
 
   @Builder
@@ -95,7 +95,7 @@ export struct MorePage {
             Column({ space: 8 }) {
               Text(group.title)
                 .fontSize(12)
-                .fontColor($r('app.color.text_secondary'))
+                .fontColor($r('sys.color.font_secondary'))
                 .width('100%')
                 .padding({ left: 4 })
               // 工具入口一行一个，自上而下排列。
@@ -105,7 +105,7 @@ export struct MorePage {
                 }, (item: MoreItem) => item.route)
               }
               .width('100%')
-              .backgroundColor($r('app.color.container_background'))
+              .backgroundColor($r('sys.color.comp_background_primary'))
               .borderRadius(16)
               .clip(true)
             }
@@ -115,7 +115,7 @@ export struct MorePage {
           }, (group: MoreGroup) => group.key)
           Text($r('app.string.tools_footer'))
             .fontSize(11)
-            .fontColor($r('app.color.text_secondary'))
+            .fontColor($r('sys.color.font_secondary'))
             .width('100%')
             .padding({ left: 4, top: 4 })
         }
@@ -136,7 +136,7 @@ export struct MorePage {
     .onAreaChange((_: Area, area: Area) => { this.edgeToEdge.measureSafe(area); })
     .width('100%')
     .height('100%')
-    .backgroundColor($r('app.color.background'))
+    .backgroundColor($r('sys.color.background_secondary'))
   }
 
   @Builder
@@ -163,10 +163,10 @@ export struct MorePage {
     Row({ space: 12 }) {
       SymbolGlyph(item.icon).fontSize(21).fontColor([$r('app.color.brand')])
       Column({ space: 2 }) {
-        Text(item.title).fontSize(15).fontColor($r('app.color.text_primary'))
-        Text(item.desc).fontSize(11).fontColor($r('app.color.text_secondary'))
+        Text(item.title).fontSize(15).fontColor($r('sys.color.font_primary'))
+        Text(item.desc).fontSize(11).fontColor($r('sys.color.font_secondary'))
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-      SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(15).fontColor([$r('app.color.text_secondary')])
+      SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(15).fontColor([$r('sys.color.font_secondary')])
     }
     .padding(14)
     .width('100%')

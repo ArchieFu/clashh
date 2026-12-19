@@ -607,7 +607,7 @@ export struct ConfigurationPage {
     .navDestination(this.ProfileDestination)
     .width('100%')
     .height('100%')
-    .backgroundColor($r('app.color.background'))
+    .backgroundColor($r('sys.color.background_secondary'))
   }
 
   @Builder
@@ -636,13 +636,13 @@ export struct ConfigurationPage {
                 LoadingProgress().width(20).height(20)
                 Text(isHttpSubscription(this.urlInput) ? $r('app.string.config_downloading') :
                   $r('app.string.config_importing')).fontSize(13)
-                  .fontColor($r('app.color.text_secondary'))
+                  .fontColor($r('sys.color.font_secondary'))
               }
               .width('100%').justifyContent(FlexAlign.Center).padding({ top: 8, bottom: 8 })
             }
             if (this.profiles.length > 0) {
               Text($r('app.string.config_swipe_hint')).fontSize(11)
-                .fontColor($r('app.color.text_tertiary')).width('100%').padding({ top: 4, bottom: 6 })
+                .fontColor($r('sys.color.font_tertiary')).width('100%').padding({ top: 4, bottom: 6 })
             }
           }
           .width('100%').alignItems(HorizontalAlign.Center)
@@ -652,7 +652,7 @@ export struct ConfigurationPage {
           ListItem() {
           Column({ space: 12 }) {
             Text($r('app.string.config_load_failed_title')).fontSize(14).fontColor($r('app.color.error'))
-            Text(this.loadError).fontSize(12).fontColor($r('app.color.text_tertiary'))
+            Text(this.loadError).fontSize(12).fontColor($r('sys.color.font_tertiary'))
             Button($r('app.string.config_retry'))
               .height(36).fontSize(13).type(ButtonType.Capsule)
               .onClick(() => this.refresh())
@@ -661,7 +661,7 @@ export struct ConfigurationPage {
         } else if (this.profiles.length === 0) {
           ListItem() {
           Column() {
-            Text($r('app.string.config_empty')).fontSize(13).fontColor($r('app.color.text_tertiary'))
+            Text($r('app.string.config_empty')).fontSize(13).fontColor($r('sys.color.font_tertiary'))
           }.width('100%').constraintSize({ minHeight: 160 }).justifyContent(FlexAlign.Center)
           }
         } else {
@@ -685,7 +685,7 @@ export struct ConfigurationPage {
       .scrollBar(BarState.Off)
       .onAreaChange((_: Area, area: Area) => { this.edgeToEdge.measureScroll(area); })
     }
-    .width('100%').height('100%').backgroundColor($r('app.color.background'))
+    .width('100%').height('100%').backgroundColor($r('sys.color.background_secondary'))
     .onAreaChange((_: Area, area: Area) => { this.edgeToEdge.measureSafe(area); })
   }
 
@@ -698,7 +698,7 @@ export struct ConfigurationPage {
             Column({ space: 8 }) {
               Text($r('app.string.config_detail_name'))
                 .fontSize(12)
-                .fontColor($r('app.color.text_secondary'))
+                .fontColor($r('sys.color.font_secondary'))
                 .width('100%')
               TextInput({ placeholder: $r('app.string.config_name_placeholder'), text: this.editingName })
                 .height(42)
@@ -707,14 +707,14 @@ export struct ConfigurationPage {
             }
             .padding(14)
             .width('100%')
-            .backgroundColor($r('app.color.container_background'))
+            .backgroundColor($r('sys.color.comp_background_primary'))
             .borderRadius(14)
 
             if (this.editingProfile()?.type === ProfileType.Remote) {
               Column({ space: 8 }) {
                 Text($r('app.string.config_subscription_url'))
                   .fontSize(12)
-                  .fontColor($r('app.color.text_secondary'))
+                  .fontColor($r('sys.color.font_secondary'))
                   .width('100%')
                 TextInput({ placeholder: 'https://…', text: this.editingUrl })
                   .height(42)
@@ -723,19 +723,19 @@ export struct ConfigurationPage {
                   .onChange((value: string) => { this.editingUrl = value; })
                 Text($r('app.string.config_url_hint'))
                   .fontSize(11)
-                  .fontColor($r('app.color.text_tertiary'))
+                  .fontColor($r('sys.color.font_tertiary'))
                   .width('100%')
               }
               .padding(14)
               .width('100%')
-              .backgroundColor($r('app.color.container_background'))
+              .backgroundColor($r('sys.color.comp_background_primary'))
               .borderRadius(14)
             }
 
             Column({ space: 8 }) {
               Text($r('app.string.config_note'))
                 .fontSize(12)
-                .fontColor($r('app.color.text_secondary'))
+                .fontColor($r('sys.color.font_secondary'))
                 .width('100%')
               TextArea({ placeholder: $r('app.string.config_optional'), text: this.editingDesc })
                 .height(88)
@@ -744,7 +744,7 @@ export struct ConfigurationPage {
             }
             .padding(14)
             .width('100%')
-            .backgroundColor($r('app.color.container_background'))
+            .backgroundColor($r('sys.color.comp_background_primary'))
             .borderRadius(14)
 
             Column() {
@@ -753,7 +753,7 @@ export struct ConfigurationPage {
               this.DetailRow($r('app.string.config_detail_updated'), this.editingProfile() ? this.updatedText(this.editingProfile() as Profile) : '--')
             }
             .width('100%')
-            .backgroundColor($r('app.color.container_background'))
+            .backgroundColor($r('sys.color.comp_background_primary'))
             .borderRadius(14)
             .clip(true)
 
@@ -777,17 +777,17 @@ export struct ConfigurationPage {
       .hideBackButton(false)
       .width('100%')
       .height('100%')
-      .backgroundColor($r('app.color.background'))
+      .backgroundColor($r('sys.color.background_secondary'))
     }
   }
 
   @Builder
   private DetailRow(label: ResourceStr, value: string) {
     Row({ space: 12 }) {
-      Text(label).fontSize(14).fontColor($r('app.color.text_primary')).layoutWeight(1)
+      Text(label).fontSize(14).fontColor($r('sys.color.font_primary')).layoutWeight(1)
       Text(value)
         .fontSize(13)
-        .fontColor($r('app.color.text_secondary'))
+        .fontColor($r('sys.color.font_secondary'))
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
     }
@@ -858,13 +858,13 @@ export struct ConfigurationPage {
     Column({ space: 4 }) {
       Button() {
         SymbolGlyph(icon).fontSize(19)
-          .fontColor([danger ? Color.White : pinAccent ? $r('app.color.brand') : $r('app.color.text_primary')])
+          .fontColor([danger ? Color.White : pinAccent ? $r('app.color.brand') : $r('sys.color.font_primary')])
       }
       .width(44).height(44).type(ButtonType.Circle)
       .backgroundColor(danger ? $r('app.color.error') : $r('app.color.button_container_background'))
       .systemMaterial(profileSwipeMaterial(danger))
       .enabled(enabled).onClick(action).accessibilityText(label)
-      Text(label).fontSize(10).fontColor($r('app.color.text_secondary')).maxLines(1)
+      Text(label).fontSize(10).fontColor($r('sys.color.font_secondary')).maxLines(1)
     }.width(52).justifyContent(FlexAlign.Center).opacity(enabled ? 1 : 0.4)
   }
 
@@ -914,13 +914,13 @@ export struct ConfigurationPage {
             }
           }
           if (p.type === ProfileType.Remote) {
-            Text(this.subscriptionText(p)).fontSize(11).fontColor($r('app.color.text_secondary'))
-            Text(this.checkText(p)).fontSize(10).fontColor($r('app.color.text_tertiary'))
+            Text(this.subscriptionText(p)).fontSize(11).fontColor($r('sys.color.font_secondary'))
+            Text(this.checkText(p)).fontSize(10).fontColor($r('sys.color.font_tertiary'))
           } else {
             Text($r('app.string.subscription_auto_local_hint'))
-              .fontSize(10).fontColor($r('app.color.text_tertiary')).width('100%')
+              .fontSize(10).fontColor($r('sys.color.font_tertiary')).width('100%')
           }
-          Text(this.profileDesc(p)).fontSize(11).fontColor($r('app.color.text_tertiary'))
+          Text(this.profileDesc(p)).fontSize(11).fontColor($r('sys.color.font_tertiary'))
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         }.alignItems(HorizontalAlign.Start).layoutWeight(1)
       }
@@ -939,7 +939,7 @@ export struct ConfigurationPage {
               .accessibilityDescription($r('app.string.subscription_auto_hint'))
               .onClick(() => this.toggleAutomatic(p))
             Text($r('app.string.subscription_auto_visible_hint')).fontSize(10)
-              .fontColor($r('app.color.text_tertiary')).width('100%')
+              .fontColor($r('sys.color.font_tertiary')).width('100%')
           }
           if (this.hasCleanup(p.uid)) {
             Text($r('app.string.subscription_cleanup_pending')).fontSize(11).fontColor($r('app.color.warning'))
@@ -962,7 +962,7 @@ export struct ConfigurationPage {
       }
     }
     .alignItems(HorizontalAlign.Start).padding(12).width('100%')
-    .backgroundColor($r('app.color.container_background')).borderRadius(14)
+    .backgroundColor($r('sys.color.comp_background_primary')).borderRadius(14)
     .border({ width: 1, color: p.uid === this.currentUid ? $r('app.color.brand') : Color.Transparent })
   }
 }

@@ -16,6 +16,7 @@
     { "name": "text_secondary", "value": "#99000000" },
     { "name": "text_tertiary", "value": "#66000000" },
     { "name": "brand", "value": "#FF477EFF" },
+    { "name": "brand_text", "value": "#FF3D6DDB" },
     { "name": "success", "value": "#FF1B8A5A" },
     { "name": "warning", "value": "#FFFFBF52" },
     { "name": "error", "value": "#FFE84026" },

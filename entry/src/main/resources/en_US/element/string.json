@@ -2367,6 +2367,10 @@
     {
       "name": "about_version",
       "value": "Version"
+    },
+    {
+      "name": "settings_group_appearance",
+      "value": "Appearance"
     }
   ]
 }

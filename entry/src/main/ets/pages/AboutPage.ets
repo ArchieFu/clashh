@@ -45,7 +45,7 @@ export struct AboutPage {
             Column({ space: 8 }) {
               Image($r('app.media.clashh_logo')).width(80).height(80).objectFit(ImageFit.Contain)
               Text($r('app.string.about_disclaimer'))
-                .fontSize(12).fontColor($r('app.color.text_tertiary'))
+                .fontSize(12).fontColor($r('sys.color.font_tertiary'))
                 .width('100%').textAlign(TextAlign.Center)
             }.padding({ top: 20, bottom: 12, left: 8, right: 8 }).width('100%')
             // 与设置页一致：一张连续信息卡，而不是每条独立卡片或大按钮。
@@ -55,13 +55,13 @@ export struct AboutPage {
               this.InfoItem($r('app.string.about_stack'), 'ArkTS · ArkUI · NAPI')
               this.InfoItem($r('app.string.about_license'), 'GPL-3.0')
               this.InfoItem($r('app.string.about_author'), 'LanceC417')
-              Divider().color($r('app.color.text_tertiary')).opacity(0.15)
+              Divider().color($r('sys.color.font_tertiary')).opacity(0.15)
                 .margin({ left: 14, right: 14 })
               this.ProjectLink($r('app.string.experience_source'), CLASHH_SOURCE)
               this.ProjectLink($r('app.string.experience_provenance'), CLASHH_SOURCE + '/blob/main/docs/notes/kernel-provenance.md')
               this.ProjectLink($r('app.string.experience_license'), CLASHH_SOURCE + '/blob/main/NOTICE.md')
               this.ProjectLink($r('app.string.experience_changelog'), CLASHH_SOURCE + '/tree/main/docs/release-notes')
-            }.width('100%').backgroundColor($r('app.color.container_background')).borderRadius(16).clip(true)
+            }.width('100%').backgroundColor($r('sys.color.comp_background_primary')).borderRadius(16).clip(true)
           }.padding({ left: 12, right: 12, top: ROOT_TITLE_HEIGHT + this.scrollInsets.top + 12,
             bottom: this.scrollInsets.bottom + 24 })
             .width('100%').constraintSize({ maxWidth: 720 }).alignItems(HorizontalAlign.Start)
@@ -77,14 +77,14 @@ export struct AboutPage {
     }
     .title($r('app.string.about_title'), this.destinationTitle)
     .hideBackButton(false)
-    .width('100%').height('100%').backgroundColor($r('app.color.background'))
+    .width('100%').height('100%').backgroundColor($r('sys.color.background_secondary'))
   }
 
   @Builder
   ProjectLink(label: Resource, url: string) {
     Row({ space: 12 }) {
-      Text(label).fontSize(15).fontColor($r('app.color.text_primary')).layoutWeight(1)
-      SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(15).fontColor([$r('app.color.text_secondary')])
+      Text(label).fontSize(15).fontColor($r('sys.color.font_primary')).layoutWeight(1)
+      SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(15).fontColor([$r('sys.color.font_secondary')])
     }.width('100%').constraintSize({ minHeight: 48 }).padding({ left: 14, right: 14, top: 10, bottom: 10 })
       .accessibilityText(label)
       .onClick(() => { void this.openProjectPage(url); })
@@ -93,10 +93,10 @@ export struct AboutPage {
   @Builder
   ProjectInfo() {
     Row({ space: 12 }) {
-      Text($r('app.string.about_project')).fontSize(15).fontColor($r('app.color.text_primary')).layoutWeight(1)
+      Text($r('app.string.about_project')).fontSize(15).fontColor($r('sys.color.font_primary')).layoutWeight(1)
       Text() {
-        Span('ClashH').fontColor($r('app.color.text_primary')).fontWeight(FontWeight.Medium)
-        Span(' · mihomo').fontColor($r('app.color.text_secondary'))
+        Span('ClashH').fontColor($r('sys.color.font_primary')).fontWeight(FontWeight.Medium)
+        Span(' · mihomo').fontColor($r('sys.color.font_secondary'))
       }.fontSize(13).textAlign(TextAlign.End).constraintSize({ maxWidth: '68%' })
     }.width('100%').constraintSize({ minHeight: 48 }).padding({ left: 14, right: 14, top: 10, bottom: 10 })
   }
@@ -104,8 +104,8 @@ export struct AboutPage {
   @Builder
   InfoItem(label: Resource, value: string) {
     Row({ space: 12 }) {
-      Text(label).fontSize(15).fontColor($r('app.color.text_primary')).layoutWeight(1)
-      Text(value).fontSize(13).fontColor($r('app.color.text_secondary')).textAlign(TextAlign.End)
+      Text(label).fontSize(15).fontColor($r('sys.color.font_primary')).layoutWeight(1)
+      Text(value).fontSize(13).fontColor($r('sys.color.font_secondary')).textAlign(TextAlign.End)
         .constraintSize({ maxWidth: '68%' })
     }.width('100%').constraintSize({ minHeight: 48 }).padding({ left: 14, right: 14, top: 10, bottom: 10 })
   }

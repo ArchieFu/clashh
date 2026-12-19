@@ -3,7 +3,7 @@ import AppIcon from './AppIcon.vue';
 import LiveDemo from './LiveDemo.vue';
 import { REPO_URL } from '../data/content.js';
 
-const facts = ['鸿蒙原生 ArkUI', '后台保活', '开源 · GPL-3.0'];
+const facts = ['HarmonyOS 原生界面', '无需 ClashH 账号', '开源 · GPL-3.0'];
 </script>
 
 <template>
@@ -15,14 +15,14 @@ const facts = ['鸿蒙原生 ArkUI', '后台保活', '开源 · GPL-3.0'];
       <div class="hero__text">
         <p class="hero__eyebrow">
           <span class="hero__eyebrow-dot" aria-hidden="true"></span>
-          鸿蒙原生 Clash / mihomo 内核
+          基于 mihomo 的鸿蒙原生网络代理客户端
         </p>
         <h1 id="hero-title" class="hero__title">
-          <span class="hero__line">网络怎么走，</span>
-          <span class="hero__choice">这次你说了算。</span>
+          <span class="hero__line">网络代理，</span>
+          <span class="hero__choice">在鸿蒙更顺手。</span>
         </h1>
         <p class="hero__lead">
-          ClashH 是为鸿蒙原生打造的 Clash / mihomo 客户端：界面顺手，后台保活，桌面卡片点一下火箭就能连。订阅、分流、节点和流量，都放回你自己的手机里。
+          导入已有的订阅或配置，在首页连接、切换分流模式、挑节点、测延迟。实时速度和每份配置的本月用量都能随手查看，不用另外注册 ClashH 账号。
         </p>
 
         <div class="hero__actions">
@@ -62,7 +62,7 @@ const facts = ['鸿蒙原生 ArkUI', '后台保活', '开源 · GPL-3.0'];
           <span class="packet__icon"><AppIcon name="rocket" :size="17" /></span>
           <div class="packet__copy">
             <b>桌面卡片</b>
-            <span>点一下火箭就连上</span>
+            <span>不打开应用也能连接或断开</span>
           </div>
         </div>
 
@@ -70,7 +70,7 @@ const facts = ['鸿蒙原生 ArkUI', '后台保活', '开源 · GPL-3.0'];
           <span class="packet__icon"><AppIcon name="bell" :size="17" /></span>
           <div class="packet__copy">
             <b>后台保活</b>
-            <span>切去别的应用也安心</span>
+            <span>连接后可申请系统长时任务</span>
           </div>
         </div>
 

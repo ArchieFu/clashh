@@ -134,10 +134,10 @@ export struct RequestsPage {
           Column({ space: 2 }) {
             Text(this.total > 0 ? I18n.t('requests_total', this.total) : I18n.t('requests_title'))
               .fontSize(13).fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.text_primary'))
+              .fontColor($r('sys.color.font_primary'))
             Text(this.stale ? I18n.t('requests_limit_stale', REQUEST_HISTORY_KERNEL_LIMIT) :
               I18n.t('requests_limit', REQUEST_HISTORY_KERNEL_LIMIT))
-              .fontSize(11).fontColor($r('app.color.text_tertiary'))
+              .fontSize(11).fontColor($r('sys.color.font_tertiary'))
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
           Button(this.loading ? $r('app.string.requests_refreshing') : $r('app.string.common_refresh'), { type: ButtonType.Normal })
             .buttonStyle(ButtonStyleMode.TEXTUAL).height(40).fontSize(12)
@@ -158,18 +158,18 @@ export struct RequestsPage {
           Column({ space: 8 }) {
             if (this.loading) {
               LoadingProgress().width(26).height(26)
-                .color($r('app.color.text_primary'))
-              Text($r('app.string.requests_loading')).fontSize(13).fontColor($r('app.color.text_tertiary'))
+                .color($r('sys.color.font_primary'))
+              Text($r('app.string.requests_loading')).fontSize(13).fontColor($r('sys.color.font_tertiary'))
             } else if (this.error.length > 0) {
               Text(this.kernelConnected ? I18n.t('requests_load_failed_retry') : I18n.t('requests_core_cannot_load'))
-                .fontSize(13).fontColor($r('app.color.text_secondary'))
+                .fontSize(13).fontColor($r('sys.color.font_secondary'))
               if (this.lastSuccessAt > 0) {
                 Text(I18n.t('requests_previous_suffix', this.lastSuccessText()))
-                  .fontSize(11).fontColor($r('app.color.text_tertiary'))
+                  .fontSize(11).fontColor($r('sys.color.font_tertiary'))
               }
             } else {
               Text(this.loaded ? I18n.t('requests_empty') : I18n.t('requests_no_data'))
-                .fontSize(14).fontColor($r('app.color.text_tertiary'))
+                .fontSize(14).fontColor($r('sys.color.font_tertiary'))
             }
           }.width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
         } else {
@@ -180,13 +180,13 @@ export struct RequestsPage {
                   Row() {
                     Text(item.metadata.network.toUpperCase()).fontSize(11)
                       .fontColor(this.networkColor(item.metadata.network)).fontWeight(FontWeight.Bold).width(48)
-                    Text(item.rule || 'MATCH').fontSize(11).fontColor($r('app.color.text_tertiary')).layoutWeight(1)
+                    Text(item.rule || 'MATCH').fontSize(11).fontColor($r('sys.color.font_tertiary')).layoutWeight(1)
                     Text(this.chain(item)).fontSize(11).fontColor($r('app.color.brand')).maxLines(1)
-                    Text(this.startTime(item)).fontSize(11).fontColor($r('app.color.text_tertiary')).margin({ left: 8 })
+                    Text(this.startTime(item)).fontSize(11).fontColor($r('sys.color.font_tertiary')).margin({ left: 8 })
                   }.width('100%')
-                  Text(this.host(item)).fontSize(12).fontColor($r('app.color.text_primary')).maxLines(1)
+                  Text(this.host(item)).fontSize(12).fontColor($r('sys.color.font_primary')).maxLines(1)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
-                }.padding(10).width('100%').backgroundColor($r('app.color.container_background')).borderRadius(8)
+                }.padding(10).width('100%').backgroundColor($r('sys.color.comp_background_primary')).borderRadius(8)
               }
             }, (item: ConnectionInfo, index: number) => 'request-' + index)
             if (this.hasMore) {
@@ -204,7 +204,7 @@ export struct RequestsPage {
     }
     .title($r('app.string.requests_title'), this.destinationTitle)
     .hideBackButton(false)
-    .width('100%').height('100%').backgroundColor($r('app.color.background'))
+    .width('100%').height('100%').backgroundColor($r('sys.color.background_secondary'))
   }
 
   @Builder
@@ -215,7 +215,7 @@ export struct RequestsPage {
         Button($r('app.string.config_retry'), { type: ButtonType.Capsule })
           .height(28).fontSize(11)
           .backgroundColor($r('app.color.button_container_background'))
-          .fontColor($r('app.color.text_primary'))
+          .fontColor($r('sys.color.font_primary'))
           .onClick(() => { this.load(); })
       }
     }

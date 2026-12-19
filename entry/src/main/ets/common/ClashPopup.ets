@@ -113,7 +113,7 @@ export function showClashDialog(context: UIContext, options: promptAction.ShowDi
     if (material !== undefined) {
       dialog.systemMaterial = material;
     } else {
-      dialog.backgroundColor = $r('app.color.container_background');
+      dialog.backgroundColor = $r('sys.color.comp_background_primary');
       dialog.backgroundBlurStyle = BlurStyle.NONE;
     }
     context.showAlertDialog(dialog);

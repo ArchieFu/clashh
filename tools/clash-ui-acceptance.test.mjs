@@ -25,10 +25,11 @@ const keyLanguage = settings.match(/const KEY_LANGUAGE = '([^']+)'/)[1];
 function makeLanguagePage({index=2, saved=true, throws=false} = {}) {
   const writes = [], preferred = [], toasts = [], runtime = [], storage = [];
   const Fixture = new Function('showClashDialog','I18n','i18n','SETTINGS_MODAL_TINT','$r','KEY_LANGUAGE','AppStorage',
-    stripTypeScriptTypes('class Fixture {' + method(settings,'pickLanguage') + '}') + ';return Fixture;')(
+    stripTypeScriptTypes('class Fixture {' + method(settings,'chooseLanguage') + '}') + ';return Fixture;')(
       async () => ({index}), {t:key => key}, {System:{setAppPreferredLanguage:value => { if(throws) throw Error('system'); preferred.push(value); },getSystemLanguage:()=> 'en-US'}},null,x=>x,keyLanguage,{setOrCreate:(k,v)=>storage.push([k,v])});
   const page = new Fixture();
   Object.assign(page,{language:'zh-CN',pageText:k=>k,refreshPageCopy:()=>{},getUIContext:()=>({getHostContext:()=>({getApplicationContext:()=>({setLanguage:value=>runtime.push(value)})})}),toast:message=>toasts.push(message),saveKey:async(key,value)=>{writes.push([key,value]);return saved;}});
+  page.pickLanguage = () => page.chooseLanguage(index);
   return {page,writes,preferred,toasts,runtime,storage};
 }
 test('language selection persists and applies valid choice without navigation or cached success toast', async () => {
@@ -68,7 +69,7 @@ test('settings presentation binds native resources and reads actual preferences 
   assert.equal(page.settingValue('theme'),'settings_follow_system');
   assert.match(settings,/Text\(this\.settingValue\(action\)\)/);
   assert.doesNotMatch(settings,/ForEach\(this\.groups\(\)/);
-  assert.doesNotMatch(method(settings,'pickLanguage'),/pushPath|pop\(|loadContent|router|settings_language_follow_restart/);
+  assert.doesNotMatch(method(settings,'chooseLanguage'),/pushPath|pop\(|loadContent|router|settings_language_follow_restart/);
 });
 function backupFixture(names, deps = {}) {
   const Fixture=new Function('I18n','picker','common','showClashDialog','showClashToast','$r',
@@ -133,23 +134,25 @@ test('separate UI branches do not present export confirmation input inside resto
   assert.match(backup,/this\.flow === 'choose'/);assert.match(backup,/this\.flow === 'export'/);
 });
 
-// 验证真实弹窗按钮构造按已保存的当前选项仅显示品牌色，不增加勾号，而非固定第一项。
-for (const [methodName, field, key, values] of [
-  ['pickLanguage', 'language', 'KEY_LANGUAGE', ['auto','zh-CN','en-US']],
-  ['pickTheme', 'theme', 'KEY_THEME', ['auto','light','dark']]
+// Native Select owns highlighting and dismissal; invalid selections must not persist.
+for (const [methodName, field, values] of [
+  ['chooseLanguage', 'language', ['auto','zh-CN','en-US']],
+  ['chooseTheme', 'theme', ['auto','light','dark']]
 ]) {
-  test(methodName+' highlights exactly the actual saved choice and preserves it when dismissed', async () => {
-    for (let i=0;i<values.length;i++) {
-      let buttons;
-      const Fixture=new Function('showClashDialog','I18n','SETTINGS_MODAL_TINT','$r',key,
-        stripTypeScriptTypes('class Fixture {'+method(settings,methodName)+'}')+';return Fixture;')(
-          async (_ctx,options)=>{buttons=options.buttons;return {index:-1};},{t:k=>k},null,x=>x,field);
-      const page=new Fixture(); Object.assign(page,{[field]:values[i],pageText:k=>k,getUIContext:()=>({}),saveKey:assert.fail});
-      await page[methodName]();
-      assert.ok(buttons.every(b=>!b.text.includes('✓') && !b.text.includes('✅')));
-      assert.deepEqual(buttons.map(b=>b.color==='app.color.brand'),values.map((_,n)=>n===i));
-      assert.equal(page[field],values[i]);
+  test(methodName+' keeps actual saved choice when Select is dismissed', async () => {
+    const Fixture=new Function(stripTypeScriptTypes('class Fixture {'+method(settings,methodName)+'}')+';return Fixture;')();
+    for(const value of values) {
+      const page=new Fixture(); Object.assign(page,{[field]:value,saveKey:assert.fail});
+      await page[methodName](-1); assert.equal(page[field],value);
+      await page[methodName](3); assert.equal(page[field],value);
     }
+    assert.match(settings,/selectedIndex: theme \? \['auto', 'light', 'dark'\]\.indexOf\(this\.theme\)/);
+    assert.match(settings,/\['auto', 'zh-CN', 'en-US'\]\.indexOf\(this\.language\)/);
+    const choice = read('components/AppearanceChoice.ets');
+    assert.match(choice,/bindMenu\(this\.ChoicesMenu, \{ placement: Placement\.Bottom, systemMaterial: this\.menuMaterial/);
+    assert.match(choice,/\.selected\(index === this\.selectedIndex\)/);
+    assert.doesNotMatch(choice,/backgroundColor|borderRadius/);
+    assert.doesNotMatch(settings,/✓|✅/);
   });
 }
 
@@ -174,7 +177,7 @@ test('About renders combined project/core, actual version, owner and grouped lin
   assert.doesNotMatch(about,/ClashH Team|ArkTS \/ HarmonyOS \/ NAPI/);
   const links=about.slice(about.indexOf('  ProjectLink('),about.indexOf('  InfoItem('));
   assert.match(links,/sys\.symbol\.chevron_right/);assert.doesNotMatch(links,/Button\(label/);
-  assert.equal((about.match(/\.backgroundColor\(\$r\('app\.color\.container_background'\)\)/g)||[]).length,1);
+  assert.equal((about.match(/\.backgroundColor\(\$r\('sys\.color\.comp_background_primary'\)\)/g)||[]).length,1);
 });
 
 test('return to system English immediately uses scoped English resources even if global resource manager remains Chinese', async () => {
@@ -182,12 +185,12 @@ test('return to system English immediately uses scoped English resources even if
   const combos=[]; const config={locale:'zh-CN',colorMode:0};
   const manager = { getOverrideConfiguration:()=>({...config}),getOverrideResourceManager: c=>{combos.push(c.locale);return {getStringByNameSync:k=>c.locale+':'+k};} };
   const Fixture=new Function('SETTINGS_COPY_KEYS','i18n','I18n','showClashDialog','SETTINGS_MODAL_TINT','$r','KEY_LANGUAGE','AppStorage',
-    stripTypeScriptTypes('class Fixture {'+method(settings,'refreshPageCopy')+method(settings,'pageText')+method(settings,'pickLanguage')+'}')+';return Fixture;')(
+    stripTypeScriptTypes('class Fixture {'+method(settings,'refreshPageCopy')+method(settings,'pageText')+method(settings,'chooseLanguage')+'}')+';return Fixture;')(
       keys,{System:{getSystemLanguage:()=> 'en-US',setAppPreferredLanguage:()=>{}}},{t:k=>'zh-CN:'+k},async()=>({index:0}),null,x=>x,'language',{setOrCreate:()=>{}});
   const page=new Fixture();
   Object.assign(page,{language:'zh-CN',pageCopy:{},getUIContext:()=>({getHostContext:()=>({resourceManager:manager,getApplicationContext:()=>({setLanguage:()=>{}})})}),saveKey:async()=>true});
   page.refreshPageCopy(); assert.equal(page.pageText('settings_page_title'),'zh-CN:settings_page_title');
-  await page.pickLanguage(); assert.equal(page.language,'auto');assert.equal(page.pageText('settings_page_title'),'en-US:settings_page_title');
+  await page.chooseLanguage(0); assert.equal(page.language,'auto');assert.equal(page.pageText('settings_page_title'),'en-US:settings_page_title');
   assert.deepEqual(combos,['zh-CN','en-US']); assert.equal(config.locale,'zh-CN');
 });
 
@@ -223,6 +226,23 @@ test('language names are autonyms in every resource configuration', () => {
     const strings = JSON.parse(readFileSync(file,'utf8')).string;
     assert.equal(strings.find(s=>s.name==='settings_language_zh').value,'简体中文');
   }
-  assert.match(method(settings,'pickLanguage'), /text: 'English'/);
+  assert.match(settings, /'简体中文', 'English'/);
   assert.match(method(settings,'settingValue'), /return 'English'/);
+});
+
+
+test('appearance trigger uses the same readable brand foreground for value and arrow', () => {
+  const choice = read('components/AppearanceChoice.ets');
+  assert.equal((choice.match(/app\.color\.brand_text/g) ?? []).length, 2);
+  assert.match(choice, /Text\(this.label\).*sys\.color\.font_primary/);
+  const luminance = (argb) => [0.2126, 0.7152, 0.0722].reduce((sum, weight, i) => {
+    const x = parseInt(argb.slice(-6).slice(i * 2, i * 2 + 2), 16) / 255;
+    return sum + weight * (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+  }, 0);
+  for (const [mode, surface] of [['base', '#FFFFFF'], ['dark', '#202224']]) {
+    const file = new URL('../entry/src/main/resources/' + mode + '/element/color.json', import.meta.url);
+    const rgb = JSON.parse(readFileSync(file, 'utf8')).color.find(c => c.name === 'brand_text').value;
+    const colors = [luminance(rgb), luminance(surface)];
+    assert.ok((Math.max(...colors) + 0.05) / (Math.min(...colors) + 0.05) >= 4.5);
+  }
 });

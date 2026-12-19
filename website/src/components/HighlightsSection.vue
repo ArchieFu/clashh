@@ -14,9 +14,9 @@ function toggleWidget() {
     <div class="container">
       <div class="highlights__head" v-reveal>
         <p class="kicker">为什么是 ClashH</p>
-        <h2 id="highlights-title" class="section-title">为鸿蒙而生，也为顺手而来。</h2>
+        <h2 id="highlights-title" class="section-title">日常用得到的功能，伸手就够得到。</h2>
         <p class="section-lead">
-          不是把别的客户端搬过来，而是照着鸿蒙的样子重新做了一遍：该在后台待着的时候安静守着，该出现的时候一碰就开。
+          用桌面卡片快速连接，在手机或平板上用熟悉的鸿蒙界面操作；配置更新和换机时，也有办法保住原来的设置。
         </p>
       </div>
 
@@ -28,9 +28,9 @@ function toggleWidget() {
               <span class="hl__icon"><AppIcon name="rocket" :size="17" /></span>
               桌面卡片
             </p>
-            <h3>点一下火箭，连上。</h3>
+            <h3>不用打开 App，就能连接。</h3>
             <p class="hl__desc">
-              把 2×1 小卡片放在桌面：大字是正在用的订阅，小字是当前节点。点一下右边的小火箭就能连接或断开，不用先打开应用。
+              设备支持时，可以把 2×1 卡片放在桌面查看当前配置、节点和连接状态。点右边的小火箭，即可连接或断开。
             </p>
             <ul class="hl__list">
               <li>
@@ -44,8 +44,8 @@ function toggleWidget() {
             </ul>
           </div>
 
-          <div class="widget-stage">
-            <div class="widget-stack">
+          <figure class="widget-demo" aria-label="ClashH 横向桌面卡片演示">
+            <div class="widget-stage">
               <div class="widget widget--wide" :class="{ 'is-on': widgetConnected }">
                 <div class="widget__wide-copy">
                   <p class="widget__name">示例配置</p>
@@ -62,14 +62,12 @@ function toggleWidget() {
                   <AppIcon name="rocket" :size="19" :stroke-width="2" />
                 </button>
               </div>
-
             </div>
-            <p class="widget-caption">
-              <span aria-live="polite">当前：{{ widgetConnected ? '已连接' : '未连接' }}</span>
-              <span>2×1 桌面卡片 · 点一下小火箭试试</span>
-              <span>界面示意，数据为模拟</span>
-            </p>
-          </div>
+            <figcaption class="widget-caption">
+              <span aria-live="polite">{{ widgetConnected ? '已连接' : '未连接' }}</span>
+              <span>桌面 2×1 界面示意 · 点火箭试试</span>
+            </figcaption>
+          </figure>
         </article>
 
         <!-- 原生鸿蒙 -->
@@ -79,9 +77,9 @@ function toggleWidget() {
               <span class="hl__icon"><AppIcon name="monitor" :size="17" /></span>
               原生鸿蒙
             </p>
-            <h3>不是套壳，是原生。</h3>
+            <h3>熟悉的鸿蒙操作方式。</h3>
             <p class="hl__desc">
-              界面用 ArkUI 从零搭起，连接交给系统 VPN。深浅色跟着系统走，手机和平板各有一套顺手的布局；支持的设备上，连底部胶囊都带着系统的沉浸光感。
+              用 ArkUI 构建界面，连接交给系统 VPN。主题和语言可以跟随系统或手动设置，页面随窗口宽度调整；支持的设备上可使用系统沉浸光感。
             </p>
           </div>
 
@@ -115,9 +113,9 @@ function toggleWidget() {
               <span class="hl__icon hl__icon--mint"><AppIcon name="bell" :size="17" /></span>
               后台保活
             </p>
-            <h3>退到后台，连接也守着。</h3>
+            <h3>切到别的应用，也能知道连接状态。</h3>
             <p class="hl__desc">
-              连上之后切去别的应用，ClashH 会向系统申请长时任务，让代理继续在后台运行。运行状态交给系统通知照看，一眼就知道它还在。
+              连接后切到别的应用，ClashH 会向系统申请长时任务，并在通知里展示运行状态。能否持续运行取决于设备和系统策略。
             </p>
           </div>
 
@@ -253,7 +251,7 @@ function toggleWidget() {
 }
 
 .hl--widget .hl__copy,
-.hl--widget .widget-stage {
+.hl--widget .widget-demo {
   position: relative;
   z-index: 1;
 }
@@ -359,13 +357,18 @@ function toggleWidget() {
   line-height: 1.5;
 }
 
-/* 桌面卡片示意 */
+/* 1*2 is the system's grid size, not a literal 2:1 pixel ratio.
+   The card preview follows the compact 8:3 proportion seen on the device. */
+.widget-demo {
+  width: min(100%, 340px);
+  justify-self: center;
+  margin: 0;
+}
 .widget-stage {
   display: flex;
-  flex-direction: column;
+  justify-content: center;
   align-items: center;
-  gap: 14px;
-  padding: 22px 18px 16px;
+  padding: 13px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 28px;
   background:
@@ -375,21 +378,9 @@ function toggleWidget() {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
 
-.widget-stack {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-}
-
 .widget {
   position: relative;
   display: flex;
-  flex-direction: column;
-  width: min(100%, 196px);
-  aspect-ratio: 1 / 1;
-  padding: 13px 13px 11px;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.5);
   border-radius: 22px;
@@ -411,9 +402,9 @@ function toggleWidget() {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  width: min(100%, 300px);
-  aspect-ratio: 2 / 1;
-  padding: 16px 14px 16px 18px;
+  width: 100%;
+  aspect-ratio: 8 / 3;
+  padding: 9px 12px 9px 16px;
   border-radius: 24px;
 }
 
@@ -518,9 +509,11 @@ function toggleWidget() {
 
 .widget-caption {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: 3px;
+  gap: 2px 9px;
+  margin-top: 9px;
   color: rgba(214, 227, 250, 0.7);
   font-size: 10.5px;
   line-height: 1.5;
@@ -826,7 +819,7 @@ function toggleWidget() {
   }
 
   .widget-stage {
-    padding: 18px 14px 14px;
+    padding: 10px;
     border-radius: 24px;
   }
 

@@ -117,7 +117,7 @@ export struct BackupPage {
         title: I18n.t(replace ? 'backup_replace' : 'backup_merge'),
         message: I18n.t(replace ? 'backup_replace_warning' : 'backup_merge_warning'),
         buttons: [
-          { text: I18n.t('common_cancel'), color: $r('app.color.text_secondary') },
+          { text: I18n.t('common_cancel'), color: $r('sys.color.font_secondary') },
           { text: I18n.t('backup_confirm'), color: $r('app.color.brand') }
         ]
       });
@@ -149,28 +149,28 @@ export struct BackupPage {
   private chooseActions() {
     Column({ space: 12 }) {
       Text($r('app.string.backup_export')).fontSize(18).fontWeight(FontWeight.Medium)
-        .fontColor($r('app.color.text_primary')).width('100%')
+        .fontColor($r('sys.color.font_primary')).width('100%')
       Text($r('app.string.backup_export_description')).fontSize(14)
-        .fontColor($r('app.color.text_secondary')).width('100%')
+        .fontColor($r('sys.color.font_secondary')).width('100%')
       Button($r('app.string.backup_export')).width('100%').enabled(!this.busy)
         .onClick(() => { this.beginExport(); })
     }.width('100%').padding(18).borderRadius(16)
-      .backgroundColor($r('app.color.container_background'))
+      .backgroundColor($r('sys.color.comp_background_primary'))
     Column({ space: 12 }) {
       Text($r('app.string.backup_restore_section')).fontSize(18).fontWeight(FontWeight.Medium)
-        .fontColor($r('app.color.text_primary')).width('100%')
+        .fontColor($r('sys.color.font_primary')).width('100%')
       Text($r('app.string.backup_restore_description')).fontSize(14)
-        .fontColor($r('app.color.text_secondary')).width('100%')
+        .fontColor($r('sys.color.font_secondary')).width('100%')
       Button($r('app.string.backup_select_file')).width('100%').enabled(!this.busy)
         .onClick(() => { this.selectBackup(); })
     }.width('100%').padding(18).borderRadius(16)
-      .backgroundColor($r('app.color.container_background'))
+      .backgroundColor($r('sys.color.comp_background_primary'))
   }
 
   @Builder
   private exportForm() {
     Text($r('app.string.backup_export_password_hint')).fontSize(14)
-      .fontColor($r('app.color.text_secondary')).width('100%')
+      .fontColor($r('sys.color.font_secondary')).width('100%')
     TextInput({ text: this.password, placeholder: this.message('backup_password') })
       .type(InputType.Password).maxLength(128)
       .accessibilityText($r('app.string.backup_password')).enabled(!this.busy)
@@ -187,9 +187,9 @@ export struct BackupPage {
   private restoreForm() {
     if (this.preview === null) {
       Text($r('app.string.backup_file_selected')).fontSize(15)
-        .fontColor($r('app.color.text_primary')).width('100%')
+        .fontColor($r('sys.color.font_primary')).width('100%')
       Text($r('app.string.backup_restore_password_hint')).fontSize(14)
-        .fontColor($r('app.color.text_secondary')).width('100%')
+        .fontColor($r('sys.color.font_secondary')).width('100%')
       TextInput({ text: this.password, placeholder: this.message('backup_original_password') })
         .type(InputType.Password).maxLength(128)
         .accessibilityText($r('app.string.backup_original_password')).enabled(!this.busy)
@@ -201,12 +201,12 @@ export struct BackupPage {
         .enabled(!this.busy).onClick(() => { this.selectBackup(); })
     } else {
       Text($r('app.string.backup_preview_title')).fontSize(18).fontWeight(FontWeight.Medium)
-        .fontColor($r('app.color.text_primary')).width('100%')
+        .fontColor($r('sys.color.font_primary')).width('100%')
       Text(I18n.t('backup_preview', this.preview.profiles.entries.length,
         new Date(this.preview.createdAt).toLocaleString()))
-        .fontSize(14).fontColor($r('app.color.text_primary')).width('100%')
+        .fontSize(14).fontColor($r('sys.color.font_primary')).width('100%')
       Text($r('app.string.backup_preview_hint')).fontSize(14)
-        .fontColor($r('app.color.text_secondary')).width('100%')
+        .fontColor($r('sys.color.font_secondary')).width('100%')
       Button($r('app.string.backup_merge')).width('100%').enabled(!this.busy)
         .onClick(() => { this.restore(false); })
       Button($r('app.string.backup_replace'), { buttonStyle: ButtonStyleMode.TEXTUAL })
@@ -219,7 +219,7 @@ export struct BackupPage {
     NavDestination() {
       Scroll() {
         Column({ space: 16 }) {
-          Text($r('app.string.backup_warning')).fontSize(14).fontColor($r('app.color.text_secondary'))
+          Text($r('app.string.backup_warning')).fontSize(14).fontColor($r('sys.color.font_secondary'))
             .width('100%')
           if (this.flow === 'choose') {
             this.chooseActions()
@@ -230,7 +230,7 @@ export struct BackupPage {
           }
           if (this.busy) { LoadingProgress().width(32).height(32) }
           if (this.status.length > 0) {
-            Text(this.status).fontSize(14).fontColor($r('app.color.text_secondary')).width('100%')
+            Text(this.status).fontSize(14).fontColor($r('sys.color.font_secondary')).width('100%')
           }
           if (this.flow !== 'choose') {
             Button($r('app.string.backup_back_to_actions'), { buttonStyle: ButtonStyleMode.TEXTUAL })
@@ -243,6 +243,6 @@ export struct BackupPage {
       this.flow === 'restore' ? $r('app.string.backup_restore_section') : $r('app.string.backup_title'), this.titleOptions)
     .onBackPressed(() => this.handleBack())
     .hideBackButton(false).width('100%').height('100%')
-    .backgroundColor($r('app.color.background'))
+    .backgroundColor($r('sys.color.background_secondary'))
   }
 }

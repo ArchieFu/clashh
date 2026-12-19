@@ -338,7 +338,7 @@ export struct ConnectionsPage {
   checkColor(ok: boolean | null): ResourceColor {
     if (ok === true) return $r('app.color.success');
     if (ok === false) return $r('app.color.error');
-    return $r('app.color.text_tertiary');
+    return $r('sys.color.font_tertiary');
   }
 
   build() {
@@ -358,16 +358,16 @@ export struct ConnectionsPage {
             ListItem() {
               Row() {
                 Text(I18n.t('connections_stale_banner', this.lastSuccessText()))
-                  .fontSize(11).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+                  .fontSize(11).fontColor($r('sys.color.font_secondary')).layoutWeight(1)
               }.width('100%')
             }
           }
           if (this.items.length === 0) {
             ListItem() {
               Column({ space: 6 }) {
-                Text(this.emptyTitle()).fontSize(14).fontColor($r('app.color.text_tertiary'))
+                Text(this.emptyTitle()).fontSize(14).fontColor($r('sys.color.font_tertiary'))
                 if (this.lastSuccessAt > 0 && !this.loaded) {
-                  Text(this.lastSuccessText()).fontSize(11).fontColor($r('app.color.text_tertiary'))
+                  Text(this.lastSuccessText()).fontSize(11).fontColor($r('sys.color.font_tertiary'))
                 }
               }.width('100%').padding({ top: 24, bottom: 24 })
             }
@@ -375,7 +375,7 @@ export struct ConnectionsPage {
             ListItem() {
               Row() {
                 Text(this.stale ? I18n.t('connections_active_header_stale', this.items.length) : I18n.t('connections_active_header', this.items.length))
-                  .fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+                  .fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_secondary')).layoutWeight(1)
                 Button($r('app.string.common_refresh'), { type: ButtonType.Normal })
                   .buttonStyle(ButtonStyleMode.TEXTUAL).height(40)
                   .onClick(() => {
@@ -405,7 +405,7 @@ export struct ConnectionsPage {
     .onHidden(() => this.setPageShown(false))
     .title($r('app.string.connections_title'), this.destinationTitle)
     .hideBackButton(false)
-    .width('100%').height('100%').backgroundColor($r('app.color.background'))
+    .width('100%').height('100%').backgroundColor($r('sys.color.background_secondary'))
   }
 
   @Builder
@@ -414,21 +414,21 @@ export struct ConnectionsPage {
       Row() {
         Text($r('app.string.diag_section_title'))
           .fontSize(13).fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.text_primary')).layoutWeight(1)
+          .fontColor($r('sys.color.font_primary')).layoutWeight(1)
         if (this.checksAt.length > 0) {
-          Text(this.checksAt).fontSize(11).fontColor($r('app.color.text_tertiary'))
+          Text(this.checksAt).fontSize(11).fontColor($r('sys.color.font_tertiary'))
         }
       }.width('100%')
       ForEach(this.checks, (check: DiagCheck) => {
         Row({ space: 8 }) {
           Text('●').fontSize(11).fontColor(this.checkColor(check.ok))
-          Text(check.label).fontSize(12).fontColor($r('app.color.text_secondary')).width(96)
-          Text(check.detail).fontSize(12).fontColor($r('app.color.text_primary')).layoutWeight(1)
+          Text(check.label).fontSize(12).fontColor($r('sys.color.font_secondary')).width(96)
+          Text(check.detail).fontSize(12).fontColor($r('sys.color.font_primary')).layoutWeight(1)
         }.width('100%')
       }, (check: DiagCheck) => check.label)
       if (this.checks.length === 0) {
         Text($r('app.string.diag_hint'))
-          .fontSize(11).fontColor($r('app.color.text_tertiary')).width('100%')
+          .fontSize(11).fontColor($r('sys.color.font_tertiary')).width('100%')
       }
       Row({ space: 8 }) {
         Button(this.checking ? $r('app.string.diag_checking') : $r('app.string.diag_run_checks'))
@@ -438,12 +438,12 @@ export struct ConnectionsPage {
         Button($r('app.string.experience_preview'))
           .height(32).fontSize(12).type(ButtonType.Capsule).layoutWeight(1)
           .backgroundColor($r('app.color.button_container_background'))
-          .fontColor($r('app.color.text_primary'))
+          .fontColor($r('sys.color.font_primary'))
           .enabled(!this.reportBuilding)
           .onClick(() => this.previewReport())
       }.width('100%')
       if (this.reportPreview.length > 0) {
-        Text($r('app.string.experience_preview_hint')).fontSize(11).fontColor($r('app.color.text_secondary')).width('100%')
+        Text($r('app.string.experience_preview_hint')).fontSize(11).fontColor($r('sys.color.font_secondary')).width('100%')
         Text(this.reportPreview).fontSize(12).copyOption(CopyOptions.None).width('100%')
         Row({ space: 8 }) {
           Button($r('app.string.diag_copy_report')).layoutWeight(1).constraintSize({ minHeight: 44 })
@@ -456,7 +456,7 @@ export struct ConnectionsPage {
       }
     }
     .padding(12).width('100%')
-    .backgroundColor($r('app.color.container_background')).borderRadius(10)
+    .backgroundColor($r('sys.color.comp_background_primary')).borderRadius(10)
   }
 
   @Builder
@@ -464,7 +464,7 @@ export struct ConnectionsPage {
     Column({ space: 6 }) {
       Text($r('app.string.connections_recent_failure', this.errorAt)).fontSize(11).fontColor($r('app.color.error')).width('100%')
       Text(this.lastError)
-        .fontSize(12).fontColor($r('app.color.text_primary')).width('100%')
+        .fontSize(12).fontColor($r('sys.color.font_primary')).width('100%')
       Button($r('app.string.config_retry'))
         .height(30).fontSize(12).type(ButtonType.Capsule)
         .alignSelf(ItemAlign.Start)
@@ -474,7 +474,7 @@ export struct ConnectionsPage {
         })
     }
     .padding(12).width('100%').alignItems(HorizontalAlign.Start)
-    .backgroundColor($r('app.color.container_background')).borderRadius(10)
+    .backgroundColor($r('sys.color.comp_background_primary')).borderRadius(10)
   }
 
   @Builder
@@ -482,14 +482,14 @@ export struct ConnectionsPage {
     Column({ space: 6 }) {
       Row() {
         Text(this.host(item)).fontSize(14).fontWeight(FontWeight.Medium).layoutWeight(1)
-        Text(item.metadata.network.toUpperCase()).fontSize(11).fontColor($r('app.color.text_secondary'))
+        Text(item.metadata.network.toUpperCase()).fontSize(11).fontColor($r('sys.color.font_secondary'))
       }.width('100%')
-      Text(item.chains.join(' → ') + (item.rule ? ' · ' + item.rule : '')).fontSize(11).fontColor($r('app.color.text_tertiary'))
+      Text(item.chains.join(' → ') + (item.rule ? ' · ' + item.rule : '')).fontSize(11).fontColor($r('sys.color.font_tertiary'))
       Row() {
         Text('↑' + this.formatBytes(item.upload)).fontSize(11).fontColor($r('app.color.speed_up_icon'))
         Text(' ↓' + this.formatBytes(item.download)).fontSize(11).fontColor($r('app.color.speed_down_icon')).margin({ left: 8 })
         Blank()
-        Text(this.startTime(item)).fontSize(11).fontColor($r('app.color.text_tertiary'))
+        Text(this.startTime(item)).fontSize(11).fontColor($r('sys.color.font_tertiary'))
       }.width('100%')
       if (this.expandedId === item.id) {
         Column({ space: 4 }) {
@@ -505,7 +505,7 @@ export struct ConnectionsPage {
               .onClick(() => this.closeOne(item.id))
             Button($r('app.string.connections_collapse')).height(30).fontSize(12).type(ButtonType.Capsule)
               .backgroundColor($r('app.color.button_container_background'))
-              .fontColor($r('app.color.text_primary'))
+              .fontColor($r('sys.color.font_primary'))
               .onClick(() => { this.expandedId = ''; })
           }.width('100%').margin({ top: 4 })
         }
@@ -519,14 +519,14 @@ export struct ConnectionsPage {
     }
     // 注意：卡片整体不挂 onClick，展开/收起只走“详情/收起”入口，
     // 避免内层按钮点击冒泡导致状态反复横跳。
-    .padding(12).width('100%').backgroundColor($r('app.color.container_background')).borderRadius(10)
+    .padding(12).width('100%').backgroundColor($r('sys.color.comp_background_primary')).borderRadius(10)
   }
 
   @Builder
   private DetailLine(label: ResourceStr, value: string) {
     Row() {
-      Text(label).fontSize(12).fontColor($r('app.color.text_secondary')).width(72)
-      Text(value).fontSize(12).fontColor($r('app.color.text_primary')).layoutWeight(1)
+      Text(label).fontSize(12).fontColor($r('sys.color.font_secondary')).width(72)
+      Text(value).fontSize(12).fontColor($r('sys.color.font_primary')).layoutWeight(1)
         .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
     }.width('100%')
   }

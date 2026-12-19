@@ -98,11 +98,11 @@ struct Index {
     Column({ space: 1 }) {
       SymbolGlyph(icon)
         .fontSize(20)
-        .fontColor([this.currentIndex === index ? $r('app.color.brand') : $r('app.color.text_tertiary')])
+        .fontColor([this.currentIndex === index ? $r('app.color.brand') : $r('sys.color.font_tertiary')])
       Text(label)
         .fontSize(10)
         .fontWeight(this.currentIndex === index ? FontWeight.Medium : FontWeight.Normal)
-        .fontColor(this.currentIndex === index ? $r('app.color.brand') : $r('app.color.text_secondary'))
+        .fontColor(this.currentIndex === index ? $r('app.color.brand') : $r('sys.color.font_secondary'))
     }
     .width(this.dockItemWidth())
     .height(44)
@@ -200,7 +200,7 @@ struct Index {
       }
     }
     .width('100%').height('100%')
-    .backgroundColor($r('app.color.background'))
+    .backgroundColor($r('sys.color.background_secondary'))
     .expandSafeArea([SafeAreaType.SYSTEM, SafeAreaType.CUTOUT], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
   }
 }

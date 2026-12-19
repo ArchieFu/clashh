@@ -120,9 +120,9 @@ export struct ProfileMonthlyTrafficSection {
       Row({ space: 12 }) {
         Column({ space: 4 }) {
           Text($r('app.string.profile_monthly_title'))
-            .fontSize(17).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+            .fontSize(17).fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_primary'))
           Text(this.month.length > 0 ? this.month : '—')
-            .fontSize(12).fontColor($r('app.color.text_tertiary'))
+            .fontSize(12).fontColor($r('sys.color.font_tertiary'))
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         if (this.month.length > 0) {
           Text(this.formatBytes(this.totalBytes))
@@ -130,25 +130,25 @@ export struct ProfileMonthlyTrafficSection {
         }
       }.width('100%')
       if (this.month.length === 0) {
-        Text($r('app.string.profile_monthly_loading')).fontSize(13).fontColor($r('app.color.text_secondary'))
+        Text($r('app.string.profile_monthly_loading')).fontSize(13).fontColor($r('sys.color.font_secondary'))
       } else if (this.rows.length === 0) {
-        Text($r('app.string.profile_monthly_empty')).fontSize(13).fontColor($r('app.color.text_secondary'))
+        Text($r('app.string.profile_monthly_empty')).fontSize(13).fontColor($r('sys.color.font_secondary'))
       } else {
         ForEach(this.rows, (row: MonthlyTrafficDisplayRow) => {
           Row({ space: 10 }) {
-            Text(row.name).layoutWeight(1).fontSize(14).fontColor($r('app.color.text_primary'))
+            Text(row.name).layoutWeight(1).fontSize(14).fontColor($r('sys.color.font_primary'))
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             Text(this.formatBytes(row.upload + row.download)).fontSize(14).fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.text_primary')).maxLines(1)
+              .fontColor($r('sys.color.font_primary')).maxLines(1)
           }.width('100%').constraintSize({ minHeight: 40 }).accessibilityGroup(true)
         }, (row: MonthlyTrafficDisplayRow): string =>
           row.profileId + ':' + row.name + ':' + row.known + ':' + row.upload + ':' + row.download)
       }
       if (this.gapBytes > 0) {
         Text($r('app.string.profile_monthly_gap_text', this.formatBytes(this.gapBytes)))
-          .fontSize(12).fontColor($r('app.color.text_tertiary'))
+          .fontSize(12).fontColor($r('sys.color.font_tertiary'))
       }
-      Text($r('app.string.profile_monthly_reset')).fontSize(12).fontColor($r('app.color.text_tertiary'))
+      Text($r('app.string.profile_monthly_reset')).fontSize(12).fontColor($r('sys.color.font_tertiary'))
     }
     .width('100%').alignItems(HorizontalAlign.Start)
   }
