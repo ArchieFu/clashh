@@ -33,6 +33,18 @@ export interface ProfileBackupSnapshot { current: string; entries: ProfileBackup
 const profileQueue = new ProfileOperationQueue();
 
 const MAX_CONFIG_SIZE = 10 * 1024 * 1024;
+/**
+ * 订阅站点常按 User-Agent 选择返回格式：未知 UA 可能只返回空 proxies 的 YAML 壳。
+ * 主用 Clash.Meta 通用 UA；内容校验失败时依次尝试常见客户端 UA，最后尝试返回
+ * base64 分享链接的 v2ray 系 UA（由 normalizeSubscription 转换成 YAML）。
+ */
+const SUBSCRIPTION_USER_AGENTS: string[] = [
+  'clash.meta',
+  'ClashMetaForAndroid/2.11.0.Meta',
+  'clash-verge/v1.7.7',
+  'Clash/1.10.0',
+  'v2rayNG/1.9.0'
+];
 /** 索引只存元数据，超过这个大小按损坏处理，避免损坏文件把内存撑爆。 */
 const MAX_INDEX_FILE_SIZE = 1024 * 1024;
 
@@ -416,7 +428,7 @@ export class ProfileRepository {
   }
 
   /**
-   * 从分享链接导入（ss / vmess / vless / trojan / hysteria2 / tuic）。
+   * 从分享链接导入（ss / vmess / vless / trojan / hysteria2 / tuic / anytls）。
    * 链接本身不含订阅地址，转换出的 YAML 按本地配置保存。
    * 任何一条链接无效都会整体失败，不写入半份配置。
    */
@@ -855,14 +867,33 @@ export class ProfileRepository {
   /**
    * 下载订阅：默认 HTTPS；流式接收并按 Content-Length / 已收字节数双重限额，
    * 不把完整响应读进内存后再判断大小；错误信息不包含带凭据或 token 的 URL。
+   * 先用标准 Clash UA；若响应内容不是可用配置，再依次尝试备用 UA。
    */
   private async download(url: string): Promise<string> {
+    let firstContentError: Error | undefined = undefined;
+    for (let i = 0; i < SUBSCRIPTION_USER_AGENTS.length; i++) {
+      const content = await this.requestSubscription(url, SUBSCRIPTION_USER_AGENTS[i]);
+      try {
+        return this.normalizeSubscription(content);
+      } catch (error) {
+        const contentError = error instanceof Error ? error : new Error(String(error));
+        if (firstContentError === undefined) {
+          firstContentError = contentError;
+        }
+        // 仅内容不符合时重试下一个 UA；网络、超时、大小与重定向错误已由
+        // requestSubscription 直接抛出，不会重复请求。
+      }
+    }
+    throw firstContentError ?? new Error(I18n.t('profile_content_empty'));
+  }
+
+  /** 用指定 User-Agent 下载一次订阅正文，并保留本次响应的流量用量头。 */
+  private async requestSubscription(url: string, userAgent: string): Promise<string> {
     this.downloadedQuota = undefined;
     const request = http.createHttp();
     const chunks: ArrayBuffer[] = [];
     let receivedBytes = 0;
     let sizeProblem = '';
-    let content = '';
     try {
       request.on('headersReceive', (header: Object) => {
         const quota = parseSubscriptionQuota(header);
@@ -897,7 +928,7 @@ export class ProfileRepository {
         readTimeout: 30000,
         usingCache: false,
         maxRedirects: 0,
-        header: { 'User-Agent': 'ClashH/0.2.0' }
+        header: { 'User-Agent': userAgent }
       });
       if (sizeProblem.length > 0) {
         throw new Error(sizeProblem);
@@ -908,7 +939,6 @@ export class ProfileRepository {
       if (responseCode < 200 || responseCode >= 300) {
         throw new Error(I18n.t('profile_repo_http_status', String(responseCode)));
       }
-      content = this.decodeChunks(chunks);
     } catch (error) {
       if (sizeProblem.length > 0) {
         throw new Error(sizeProblem);
@@ -927,7 +957,7 @@ export class ProfileRepository {
     }
     // 网络与大小限制都通过后再做配置语义校验：内容不合格时直接提示内容问题，
     // 不会被“下载配置失败”前缀掩盖，也避免把校验错误当成网络错误记日志。
-    return this.normalizeSubscription(content);
+    return this.decodeChunks(chunks);
   }
 
   private decodeChunks(chunks: ArrayBuffer[]): string {

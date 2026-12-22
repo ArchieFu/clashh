@@ -1,4 +1,4 @@
-// ShareLinkParser：把节点分享链接（ss / ssr / vmess / vless / trojan / hysteria / hysteria2 / tuic）
+// ShareLinkParser：把节点分享链接（ss / ssr / vmess / vless / trojan / hysteria / hysteria2 / tuic / anytls）
 // 转换成 mihomo 可直接加载的 YAML。
 // 解析规则对齐 mihomo 的 common/convert，保证扫同一个二维码时与 v2rayN、小火箭的结果一致。
 
@@ -482,6 +482,63 @@ function parseTuic(link: ShareLink, name: string): JsonNode | undefined {
   return node;
 }
 
+/** anytls URI 的密码：anytls://password@host:port；带冒号时按 mihomo 规则取冒号后的部分。 */
+function anytlsPassword(link: ShareLink): string {
+  return link.hasPassword ? link.password : link.username;
+}
+
+/** anytls://password@host:port?insecure=1&sni=...&hpkp=...#name（对齐 mihomo 的 URI 解析）。 */
+function parseAnytls(link: ShareLink, name: string): JsonNode | undefined {
+  const password = anytlsPassword(link);
+  if (link.host.length === 0 || link.port.length === 0 || password.length === 0) {
+    return undefined;
+  }
+  const node = new JsonNode();
+  node.str('name', name);
+  node.str('type', 'anytls');
+  node.str('server', link.host);
+  node.num('port', toPort(link.port));
+  node.str('password', password);
+  node.bool('udp', true);
+  node.str('sni', tlsServername(link));
+  node.list('alpn', splitAlpn(link.get('alpn')));
+  if (isInsecure(link)) {
+    node.bool('skip-cert-verify', true);
+  }
+  const fingerprint = link.get('hpkp').length > 0 ? link.get('hpkp') : link.get('pcs');
+  node.str('fingerprint', fingerprint);
+  const clientFingerprint = link.get('fp').length > 0 ? link.get('fp') : link.get('client-fingerprint');
+  node.str('client-fingerprint', clientFingerprint);
+  applyAnytlsSessionOptions(link, node);
+  return node;
+}
+
+function optionalInt(value: string): number {
+  if (!/^[0-9]+$/.test(value)) {
+    return 0;
+  }
+  const parsed = Number.parseInt(value, 10);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+function applyAnytlsSessionOptions(link: ShareLink, node: JsonNode): void {
+  const checkInterval = optionalInt(link.get('idle-session-check-interval'));
+  if (checkInterval > 0) {
+    node.num('idle-session-check-interval', checkInterval);
+  }
+  const sessionTimeout = optionalInt(link.get('idle-session-timeout'));
+  if (sessionTimeout > 0) {
+    node.num('idle-session-timeout', sessionTimeout);
+  }
+  const minIdle = optionalInt(link.get('min-idle-session'));
+  if (minIdle > 0) {
+    node.num('min-idle-session', minIdle);
+  }
+  if (isTruthy(link.get('disable-reuse'))) {
+    node.bool('disable-reuse', true);
+  }
+}
+
 function parseSsr(body: string, names: NameRegistry): JsonNode | undefined {
   const decoded = decodeBase64Text(body);
   if (decoded === undefined) {
@@ -567,6 +624,9 @@ function describeUrlFormProblem(line: string, scheme: string): string {
   }
   if (scheme === 'tuic' && link.username.length === 0) {
     return I18n.t('share_missing_auth');
+  }
+  if (scheme === 'anytls' && anytlsPassword(link).length === 0) {
+    return I18n.t('share_missing_password');
   }
   return '';
 }
@@ -844,6 +904,9 @@ function parseLine(line: string, names: NameRegistry): JsonNode | undefined {
   }
   if (scheme === 'tuic') {
     return parseTuic(link, name);
+  }
+  if (scheme === 'anytls') {
+    return parseAnytls(link, name);
   }
   return undefined;
 }
