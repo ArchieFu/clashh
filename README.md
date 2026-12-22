@@ -156,7 +156,7 @@ flowchart LR
 | 格式 | 支持范围 |
 | --- | --- |
 | 远程订阅 | HTTP / HTTPS 地址；支持 Clash / mihomo YAML、分享链接列表及普通或 URL-safe Base64 编码的列表。 |
-| 节点分享链接 | Shadowsocks（SS）、ShadowsocksR（SSR）、VMess、VLESS、Trojan、Hysteria、Hysteria2（含 hy2）、TUIC；单条或多行链接可在本地转换为配置。 |
+| 节点分享链接 | Shadowsocks（SS）、ShadowsocksR（SSR）、VMess、VLESS、Trojan、Hysteria、Hysteria2（含 hy2）、TUIC、AnyTLS；单条或多行链接可在本地转换为配置。 |
 | 本地配置 | Clash / mihomo YAML 文件，由内核校验及加载。 |
 | 导入方式 | 粘贴链接、相机 / 相册二维码识别、系统文件选择器。 |
 

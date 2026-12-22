@@ -58,6 +58,16 @@ export default function profileInputTest() {
       expect(result.yaml.indexOf('"sni":"update.microsoft.com"') >= 0).assertTrue();
       expect(result.yaml.indexOf('"skip-cert-verify":true') >= 0).assertTrue();
     });
+
+    it('convertsAnytlsShareLink', 0, () => {
+      const result = convertShareLinks(
+        'anytls://secret@jp1.example.com:34102?insecure=1&sni=example.com#日本 AnyTLS');
+      expect(result.count).assertEqual(1);
+      expect(result.yaml.indexOf('"type":"anytls"') >= 0).assertTrue();
+      expect(result.yaml.indexOf('"password":"secret"') >= 0).assertTrue();
+      expect(result.yaml.indexOf('"sni":"example.com"') >= 0).assertTrue();
+      expect(result.yaml.indexOf('"skip-cert-verify":true') >= 0).assertTrue();
+    });
   });
 
   describe('DiagSanitize', () => {
