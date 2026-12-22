@@ -6,7 +6,7 @@ import { http } from '@kit.NetworkKit';
 import { I18n, Profile, ProfileType, SubscriptionInfo } from 'proxy_core';
 import { convertShareLinks, isShareLinkPayload, ShareLinkResult } from './ShareLinkParser';
 import {
-  checkDownloadSize, inspectConfigContent, inspectIndexContent, inspectSubscriptionUrl, parseContentLength, planIndexRecovery, subscriptionResponseIssue,
+  checkDownloadSize, inspectConfigContentAsync, inspectIndexContent, inspectSubscriptionUrl, parseContentLength, planIndexRecovery, subscriptionResponseIssue,
   RecoveredProfile
 } from './ProfileInput';
 import { ProfileOperationQueue, parseSubscriptionQuota, shouldCheckSubscription } from './SubscriptionPolicy';
@@ -33,6 +33,8 @@ export interface ProfileBackupSnapshot { current: string; entries: ProfileBackup
 const profileQueue = new ProfileOperationQueue();
 
 const MAX_CONFIG_SIZE = 10 * 1024 * 1024;
+/** 部分订阅服务会拒绝未知客户端；使用已兼容 Clash/Mihomo 订阅分发的标识。 */
+const SUBSCRIPTION_USER_AGENT = 'mihomo/v1.18.0';
 /** 索引只存元数据，超过这个大小按损坏处理，避免损坏文件把内存撑爆。 */
 const MAX_INDEX_FILE_SIZE = 1024 * 1024;
 
@@ -102,7 +104,7 @@ export class ProfileRepository {
       const expected = await this.readTextIfExists(path + '.last-good.applied', MAX_CONFIG_SIZE);
       const actual = await this.readTextIfExists(path, MAX_CONFIG_SIZE);
       return expected !== undefined && actual !== undefined && actual === expected &&
-        inspectConfigContent(actual).valid;
+        (await inspectConfigContentAsync(actual)).valid;
     } catch (_) { return false; }
   }
 
@@ -169,7 +171,7 @@ export class ProfileRepository {
         if (await this.isCommittedSnapshot(profile)) throw new Error(I18n.t('subscription_cleanup_required'));
         const lastGood = this.profilePath(uid) + '.last-good';
         const previous = await this.readTextIfExists(lastGood, MAX_CONFIG_SIZE);
-        if (previous === undefined || !inspectConfigContent(previous).valid) {
+        if (previous === undefined || !(await inspectConfigContentAsync(previous)).valid) {
           throw new Error(I18n.t('subscription_rescue_missing'));
         }
         let previewTouched = false;
@@ -461,7 +463,7 @@ export class ProfileRepository {
 
     try {
       const content = await fileIo.readText(destination);
-      const normalized = this.normalizeSubscription(content);
+      const normalized = await this.normalizeSubscription(content);
       if (normalized !== content) {
         await this.writeText(destination, normalized);
       }
@@ -667,7 +669,7 @@ export class ProfileRepository {
           const size = new util.TextEncoder().encodeInto(entry.content).byteLength;
           total += size;
           if (size > MAX_CONFIG_SIZE || total > 24 * 1024 * 1024) throw new Error(I18n.t('profile_repo_too_large'));
-          const content = this.normalizeSubscription(entry.content);
+          const content = await this.normalizeSubscription(entry.content);
           const uid = this.newUid();
           const imported: Profile = { uid, name: p.name, type: p.type, file: uid + '.yaml',
             url: p.type === ProfileType.Remote ? p.url : undefined, desc: p.desc,
@@ -897,7 +899,7 @@ export class ProfileRepository {
         readTimeout: 30000,
         usingCache: false,
         maxRedirects: 0,
-        header: { 'User-Agent': 'ClashH/0.2.0' }
+        header: { 'User-Agent': SUBSCRIPTION_USER_AGENT }
       });
       if (sizeProblem.length > 0) {
         throw new Error(sizeProblem);
@@ -952,7 +954,7 @@ export class ProfileRepository {
   }
 
   /** 订阅正文可能是 Clash YAML，也可能是（base64 编码的）分享链接列表，后者先转成 YAML。 */
-  private normalizeSubscription(content: string): string {
+  private async normalizeSubscription(content: string): Promise<string> {
     if (content.length === 0) {
       throw new Error(I18n.t('profile_content_empty'));
     }
@@ -964,19 +966,21 @@ export class ProfileRepository {
     }
     const responseIssue = subscriptionResponseIssue(content);
     if (responseIssue.length > 0) throw new Error(responseIssue);
-    this.validateConfigContent(content);
+    await this.validateConfigContent(content);
     return content;
   }
 
   /** 解析真实 YAML 结构，不再用字符串包含判断；空壳/注释掉的假关键字都会被拒绝。 */
-  private validateConfigContent(content: string): void {
+  private async validateConfigContent(content: string): Promise<void> {
     if (content.length === 0) {
       throw new Error(I18n.t('profile_content_empty'));
     }
     if (content.length > MAX_CONFIG_SIZE) {
       throw new Error(I18n.t('profile_repo_too_large'));
     }
-    const check = inspectConfigContent(content);
+    const startedAt = Date.now();
+    const check = await inspectConfigContentAsync(content);
+    console.info(`[ProfileRepository] 配置结构校验完成，耗时 ${Date.now() - startedAt} ms`);
     if (!check.valid) {
       throw new Error(I18n.t('profile_repo_invalid_yaml', check.reason));
     }

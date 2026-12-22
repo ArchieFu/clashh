@@ -9,6 +9,7 @@ import cardNodeViewTests from './CardNodeView.test';
 import { describe, it, expect } from '@ohos/hypium';
 import { isHttpSubscription, normalizeProfileInput } from '../main/ets/service/ProfileInput';
 import { applyDomesticDirectRules } from '../main/ets/service/DomesticDirectRules';
+import { normalizeSnifferConfig } from '../main/ets/utils/ConfigDefaults';
 import { convertShareLinks } from '../main/ets/service/ShareLinkParser';
 import { maskHost, maskSubscriptionUrl, sanitizeLogPayload } from '../main/ets/service/DiagSanitize';
 
@@ -78,6 +79,17 @@ export default function profileInputTest() {
     it('sanitizesLogPayloadButKeepsTime', 0, () => {
       const out = sanitizeLogPayload('12:34:56 dial 203.0.113.5 https://sub.example.com/x');
       expect(out).assertEqual('12:34:56 dial [ipv4] [url]');
+    });
+  });
+
+  describe('SnifferConfig', () => {
+    it('normalizesNumericPortsForTheGoCore', 0, () => {
+      const source = JSON.parse(
+        '{"enable":true,"sniff":{"TLS":{"ports":[443,"8443"]},"QUIC":{"ports":[443]}}}'
+      ) as Record<string, Object>;
+      const normalized = JSON.stringify(normalizeSnifferConfig(source));
+      expect(normalized.indexOf('"ports":["443","8443"]') >= 0).assertTrue();
+      expect(normalized.indexOf('"ports":["443"]') >= 0).assertTrue();
     });
   });
 

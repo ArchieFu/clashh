@@ -2,6 +2,7 @@
 // 这里不接触文件、网络和 UI，方便在 hypium 中用合成数据直接测试；
 // ProfileRepository 只负责副作用，所有判断规则统一复用本文件。
 
+import { taskpool } from '@kit.ArkTS';
 import { I18n } from 'proxy_core';
 import { parseYaml } from '../utils/YamlParser';
 
@@ -199,26 +200,36 @@ export function subscriptionResponseIssue(content: string): string {
   return '';
 }
 
+@Concurrent
+export function parseConfigContent(content: string): Record<string, Object | undefined> {
+  return parseYaml(content);
+}
+
+export async function parseConfigContentAsync(content: string): Promise<Record<string, Object | undefined>> {
+  return await taskpool.execute(parseConfigContent, content) as Record<string, Object | undefined>;
+}
+
+@Concurrent
 export function inspectConfigContent(content: string): ConfigContentCheck {
   if (content.trim().length === 0) {
-    return invalidConfig(I18n.t('profile_content_empty'));
+    return { valid: false, reason: I18n.t('profile_content_empty'), proxyCount: 0, providerCount: 0 };
   }
   // yaml 库在遇到空文档/只有注释时会返回 null，这里用联合类型如实表达，避免 NullPointerException。
   let root: Record<string, Object | undefined> | null | undefined = undefined;
   try {
     root = parseYaml(content);
   } catch (error) {
-    return invalidConfig(I18n.t('profile_content_invalid_yaml'));
+    return { valid: false, reason: I18n.t('profile_content_invalid_yaml'), proxyCount: 0, providerCount: 0 };
   }
   if (root === undefined || root === null || typeof root !== 'object' || Array.isArray(root)) {
-    return invalidConfig(I18n.t('profile_content_top_mapping'));
+    return { valid: false, reason: I18n.t('profile_content_top_mapping'), proxyCount: 0, providerCount: 0 };
   }
   const map = root as Record<string, Object | undefined>;
   const proxies = map['proxies'];
   let proxyCount = 0;
   if (proxies !== undefined && proxies !== null) {
     if (!Array.isArray(proxies)) {
-      return invalidConfig(I18n.t('profile_content_proxies_list'));
+      return { valid: false, reason: I18n.t('profile_content_proxies_list'), proxyCount: 0, providerCount: 0 };
     }
     proxyCount = proxies.length;
   }
@@ -226,18 +237,19 @@ export function inspectConfigContent(content: string): ConfigContentCheck {
   let providerCount = 0;
   if (providers !== undefined && providers !== null) {
     if (typeof providers !== 'object' || Array.isArray(providers)) {
-      return invalidConfig(I18n.t('profile_content_providers_mapping'));
+      return { valid: false, reason: I18n.t('profile_content_providers_mapping'), proxyCount: 0, providerCount: 0 };
     }
     providerCount = Object.keys(providers as Record<string, Object>).length;
   }
   if (proxyCount === 0 && providerCount === 0) {
-    return invalidConfig(I18n.t('profile_content_no_proxies'));
+    return { valid: false, reason: I18n.t('profile_content_no_proxies'), proxyCount: 0, providerCount: 0 };
   }
   return { valid: true, reason: '', proxyCount: proxyCount, providerCount: providerCount };
 }
 
-function invalidConfig(reason: string): ConfigContentCheck {
-  return { valid: false, reason: reason, proxyCount: 0, providerCount: 0 };
+/** 大型订阅的完整 YAML 解析放到后台线程，避免 UI 主线程触发 THREAD_BLOCK_6S。 */
+export async function inspectConfigContentAsync(content: string): Promise<ConfigContentCheck> {
+  return await taskpool.execute(inspectConfigContent, content) as ConfigContentCheck;
 }
 
 // ---------------------------------------------------------------------------

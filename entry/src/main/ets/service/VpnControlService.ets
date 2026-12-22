@@ -178,7 +178,8 @@ export class VpnControlService {
       await client.request(RpcMethod.SetOptionState, [JSON.stringify(runtimeSettings), true]);
       lap('setOption');
       // UID 不是正文版本。真实启动总是加载租约内的当前正文，不能复用仅按 UID 命中的预览。
-      await client.request(RpcMethod.Load, [store.current], 15000);
+      // 大订阅的后台 YAML 解析与规则加载可能超过 15s；与预热/救援路径使用同一上限。
+      await client.request(RpcMethod.Load, [store.current], 30000);
       lap('load');
       await client.request(RpcMethod.StartClash, [], 15000);
       lap('startClash');

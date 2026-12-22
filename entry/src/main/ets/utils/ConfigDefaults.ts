@@ -66,6 +66,36 @@ export function defaultSnifferConfig(): Record<string, Object> {
   return sniffer;
 }
 
+/** 兼容订阅把嗅探端口写成数字的常见格式；Go 核心只接受字符串数组。 */
+export function normalizeSnifferConfig(base: Object | undefined): Record<string, Object> {
+  const sniffer: Record<string, Object> = base === undefined || base === null
+    ? defaultSnifferConfig() : base as Record<string, Object>;
+  const sniffValue = sniffer['sniff'];
+  if (sniffValue === undefined || sniffValue === null) {
+    return sniffer;
+  }
+  const sniff = sniffValue as Record<string, Object>;
+  const protocols = Object.keys(sniff);
+  for (const protocol of protocols) {
+    const protocolValue = sniff[protocol];
+    if (protocolValue === undefined || protocolValue === null) {
+      continue;
+    }
+    const protocolConfig = protocolValue as Record<string, Object>;
+    const ports = protocolConfig['ports'];
+    if (!Array.isArray(ports)) {
+      continue;
+    }
+    const sourcePorts = ports as Object[];
+    const normalizedPorts: string[] = [];
+    for (const port of sourcePorts) {
+      normalizedPorts.push(String(port));
+    }
+    protocolConfig['ports'] = normalizedPorts;
+  }
+  return sniffer;
+}
+
 /** 以 base 为底、defaults 补齐缺失键。配置自己写了什么就以配置为准。 */
 export function withDefaults(base: Object | undefined, defaults: Record<string, Object>): Record<string, Object> {
   const merged: Record<string, Object> = defaults;

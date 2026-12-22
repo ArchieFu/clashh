@@ -18,7 +18,8 @@ import {
   RpcFrameDecoder,
   RpcFrameError,
   RpcFrameErrorCode,
-  RPC_MAX_FRAME_BYTES
+  RPC_MAX_FRAME_BYTES,
+  socketMessageBytes
 } from './RpcFraming';
 
 /** 单连接允许同时挂起的请求上限：超过说明服务端失联或调用方泄漏，直接拒绝新请求。 */
@@ -233,7 +234,7 @@ export class ClashClient {
   private handleMessage(info: socket.LocalSocketMessageInfo): void {
     let batch: RpcFrameBatch;
     try {
-      batch = this.frameDecoder.push(new Uint8Array(info.message));
+      batch = this.frameDecoder.push(socketMessageBytes(info.message, info.size));
     } catch (error) {
       this.handleFramingError(error as RpcFrameError);
       return;

@@ -6,7 +6,8 @@ import {
   RpcFrameErrorCode,
   RPC_FRAME_DELIMITER,
   RPC_MAX_BUFFER_BYTES,
-  RPC_MAX_FRAME_BYTES
+  RPC_MAX_FRAME_BYTES,
+  socketMessageBytes
 } from 'proxy_core';
 
 // RPC 分帧纯逻辑单测（不建连接、不触网、不读配置）：
@@ -129,6 +130,17 @@ export default function rpcFramingTests(): void {
       expect(tail.frames.length).assertEqual(1);
       expect(tail.remainingBytes).assertEqual(0);
       expect((JSON.parse(tail.frames[0]) as TestRpc).key).assertEqual(3);
+    });
+
+    it('readsOnlyTheValidLocalSocketMessageSize', 0, () => {
+      const frame: Uint8Array = bytesOf(requestOf(6, 0, ['有效载荷']));
+      const padded: Uint8Array = new Uint8Array(frame.length + 32);
+      padded.set(frame, 0);
+      const chunk = socketMessageBytes(padded.buffer, frame.length);
+      const decoder = new RpcFrameDecoder();
+      const batch = decoder.push(chunk);
+      expect(batch.frames.length).assertEqual(1);
+      expect((JSON.parse(batch.frames[0]) as TestRpc).params[0]).assertEqual('有效载荷');
     });
 
     it('ignoresEmptyFrames', 0, () => {

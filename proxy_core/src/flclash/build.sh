@@ -5,7 +5,7 @@
 #
 # 构建参数（GOOS/标签/gcflags）与历史 build 1000009 预编译内核的 go version -m 记录一致，
 # 便于对照回溯；源码与 Go module 不同，产物不能与历史二进制字节一致，也无法复现它：
-#   GOOS=linux GOARCH=arm64 CGO_ENABLED=1
+#   GOOS=openharmony GOARCH=arm64 CGO_ENABLED=1
 #   -buildmode=c-shared -tags "ohos with_gvisor" -gcflags="all=-N -l"
 #   不裁剪符号（-trimpath / -s -w 均不添加），CGO 使用 OHOS NDK clang 与 sysroot。
 #
@@ -65,11 +65,11 @@ fi
 export CC="$TOOLCHAIN/bin/clang"
 export CXX="$TOOLCHAIN/bin/clang++"
 export CGO_AR="$TOOLCHAIN/bin/llvm-ar"
-export GOOS="linux"
+export GOOS="openharmony"
 export GOARCH="$ARCH"
 export GOARM64="${GOARM64:-v8.0}"
 export CGO_ENABLED="1"
-export CGO_CFLAGS="-Wno-error --target=$TARGET-linux-ohos --sysroot=$OHOS_NATIVE_HOME/sysroot"
+export CGO_CFLAGS="-Wno-error -ftls-model=global-dynamic --target=$TARGET-linux-ohos --sysroot=$OHOS_NATIVE_HOME/sysroot"
 export CGO_LDFLAGS="--sysroot=$OHOS_NATIVE_HOME/sysroot --target=$TARGET-linux-ohos"
 
 echo "==> 编译 libflclash.so ($ARCH)"
