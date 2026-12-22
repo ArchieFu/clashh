@@ -1,4 +1,5 @@
 import { Proxy, ProxyGroup } from 'proxy_core';
+import { GroupRoute } from './MainProxyPlan';
 import { DelayDisplay } from './ProxyViewModel';
 
 /** Plain snapshots keep off-screen nodes out of ArkUI's component tree. */
@@ -10,6 +11,7 @@ export interface HomeProxyListRow {
   name: string;
   icon: string;
   current: string;
+  route?: GroupRoute;
   selected: boolean;
   expanded: boolean;
   testing: boolean;
@@ -28,7 +30,10 @@ function row(kind: string, group: string = '', name: string = ''): HomeProxyList
 }
 
 function sameRow(a: HomeProxyListRow, b: HomeProxyListRow): boolean {
-  return a.icon === b.icon && a.current === b.current && a.selected === b.selected &&
+  return a.route?.exit === b.route?.exit && a.route?.main === b.route?.main &&
+    a.route?.pinned === b.route?.pinned && a.route?.canPin === b.route?.canPin &&
+    a.route?.follows === b.route?.follows && a.route?.followers === b.route?.followers &&
+    a.route?.dynamic === b.route?.dynamic && a.icon === b.icon && a.current === b.current && a.selected === b.selected &&
     a.expanded === b.expanded && a.testing === b.testing && a.delayState === b.delayState &&
     a.delay === b.delay && a.first === b.first && a.last === b.last;
 }
@@ -48,7 +53,7 @@ export class HomeProxyListDataSource implements IDataSource {
   }
 
   update(groups: ProxyGroup[], proxies: Record<string, Proxy>, expanded: Set<string>, testingGroup: string,
-    delayOf: (name: string) => DelayDisplay): void {
+    delayOf: (name: string) => DelayDisplay, routes?: Map<string, GroupRoute>): void {
     const next: HomeProxyListRow[] = [row('overview'), row('mode'), row('intro')];
     const delayCache: Map<string, DelayDisplay> = new Map();
     for (let g = 0; g < groups.length; g++) {
@@ -56,6 +61,7 @@ export class HomeProxyListDataSource implements IDataSource {
       const open = expanded.has(group.name);
       const header = row('group', group.name);
       header.name = group.name;
+      header.route = routes?.get(group.name);
       header.icon = group.icon ?? '📁';
       header.current = group.now ?? '--';
       header.expanded = open;

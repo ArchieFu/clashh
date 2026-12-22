@@ -104,6 +104,7 @@ function optionsSignature(state: OptionState): string {
 
 /** QueryProxyGroup 响应：ClashBox 内核返回裸代理表，这里包装出真实模式。 */
 interface ProxiesEnvelope {
+  matchTarget: string;
   proxies: Record<string, Object>;
   mode: string;
 }
@@ -330,6 +331,7 @@ class ClashVpnServiceImpl extends ClashVpnService {
   private loadedOptionsSig: string = '';
   /** 内核当前实际生效的代理模式，供 UI 展示，避免把默认值误当成真实值。 */
   private currentMode: string = '';
+  private matchTarget: string = '';
 
   constructor(context: common.Context) {
     super(context);
@@ -632,9 +634,10 @@ class ClashVpnServiceImpl extends ClashVpnService {
     try {
       const parsed = JSON.parse(raw) as Record<string, Object>;
       if (parsed['proxies'] !== undefined) {
-        return raw;
+        parsed['matchTarget'] = this.matchTarget;
+        return JSON.stringify(parsed);
       }
-      return JSON.stringify({ proxies: parsed, mode: this.currentMode || 'rule' } as ProxiesEnvelope);
+      return JSON.stringify({ proxies: parsed, matchTarget: this.matchTarget, mode: this.currentMode || 'rule' } as ProxiesEnvelope);
     } catch (error) {
       console.warn(TAG, '包装代理列表失败: ' + (error as Error).message);
       return raw;
@@ -938,7 +941,7 @@ class ClashVpnServiceImpl extends ClashVpnService {
       this.monthlySwitchingProfile = true;
     }
     try {
-      return await this.applyLoadedConfig(encodedRequest, profileId, appliedMode, lap, changingProfile);
+      return await this.applyLoadedConfig(encodedRequest, profileId, appliedMode, lap, changingProfile, rawConfig['rules']);
     } finally {
       this.monthlySwitchingProfile = false;
       if (changingProfile) {
@@ -948,7 +951,7 @@ class ClashVpnServiceImpl extends ClashVpnService {
   }
 
   private async applyLoadedConfig(encodedRequest: string, profileId: string, appliedMode: string,
-    lap: (label: string) => void, changingProfile: boolean): Promise<string> {
+    lap: (label: string) => void, changingProfile: boolean, rules: Object | undefined): Promise<string> {
     const result: string = await updateConfig(encodedRequest);
     lap('nativeUpdate');
     // 两代内核的成功返回值不同：仓库内 shipped 版返回空串，用本仓库 Go 源码重编后返回
@@ -974,6 +977,15 @@ class ClashVpnServiceImpl extends ClashVpnService {
     }
     if (this.optionState.dns !== undefined) {
       await updateDns(this.optionState.dns);
+    }
+    this.matchTarget = '';
+    if (Array.isArray(rules)) {
+      for (const rule of rules as string[]) {
+        if (typeof rule === 'string' && /^\s*(MATCH|FINAL)\s*,/i.test(rule)) {
+          this.matchTarget = rule.split(',')[1].trim();
+          break;
+        }
+      }
     }
     this.currentMode = appliedMode;
     this.loadedProfileId = profileId;

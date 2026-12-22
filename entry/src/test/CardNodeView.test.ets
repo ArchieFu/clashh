@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { parseConfigNodeView, parseNodeView } from '../main/ets/service/CardNodeView';
+import { parseConfigNodeView, parseNodeView, ProxyStatus } from '../main/ets/service/CardNodeView';
 
 const CONFIG = `
 mixed-port: 7890
@@ -136,15 +136,13 @@ proxy-groups:
     });
 
     it('onlineKeepsRpcDelaysAndCurrentFirst', 0, () => {
-      const raw = JSON.stringify({
-        proxies: {
-          '节点选择': { name: '节点选择', type: 'Selector', now: '日本 01', all: ['香港 01', '日本 01', '新加坡 01'] },
-          '香港 01': { name: '香港 01', type: 'Shadowsocks', history: [{ time: 1, delay: 40 }] },
-          '日本 01': { name: '日本 01', type: 'Shadowsocks', history: [{ time: 1, delay: 88 }] },
+    const proxies: Record<string, ProxyStatus> = {
+        '节点选择': { name: '节点选择', type: 'Selector', now: '日本 01', all: ['香港 01', '日本 01', '新加坡 01'] },
+        '香港 01': { name: '香港 01', type: 'Shadowsocks', history: [{ time: 1, delay: 40 }] },
+        '日本 01': { name: '日本 01', type: 'Shadowsocks', history: [{ time: 1, delay: 88 }] },
           '新加坡 01': { name: '新加坡 01', type: 'Shadowsocks', history: [{ time: 1, delay: 60 }] }
-        }
-      });
-      const view = parseNodeView(raw, 3);
+      };
+      const view = parseNodeView(JSON.stringify({ proxies }), 3);
       expect(view.current).assertEqual('日本 01');
       expect(view.nodes[0].name).assertEqual('日本 01');
       expect(view.nodes[0].delay).assertEqual(88);

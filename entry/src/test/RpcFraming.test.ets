@@ -134,9 +134,10 @@ export default function rpcFramingTests(): void {
 
     it('readsOnlyTheValidLocalSocketMessageSize', 0, () => {
       const frame: Uint8Array = bytesOf(requestOf(6, 0, ['有效载荷']));
-      const padded: Uint8Array = new Uint8Array(frame.length + 32);
+      const buffer = new ArrayBuffer(frame.length + 32);
+      const padded = new Uint8Array(buffer);
       padded.set(frame, 0);
-      const chunk = socketMessageBytes(padded.buffer, frame.length);
+      const chunk = socketMessageBytes(buffer, frame.length);
       const decoder = new RpcFrameDecoder();
       const batch = decoder.push(chunk);
       expect(batch.frames.length).assertEqual(1);

@@ -7,6 +7,8 @@ import { showClashToast } from '../common/ClashPopup';
 
 import { ProxyViewModel } from '../viewmodel/ProxyViewModel';
 import { HomeProxyListDataSource, HomeProxyListRow } from '../viewmodel/HomeProxyListDataSource';
+import { mainProxyPlan } from '../viewmodel/MainProxyPlan';
+import { preferences } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
 import { I18n } from 'proxy_core';
 import { groupDisplayName } from '../service/ShareLinkModel';
@@ -29,6 +31,11 @@ export struct HomeProxySection {
   @Prop bottomInset: number = 0;
   onViewportChange: (area: Area) => void = () => {};
   private readonly rows: HomeProxyListDataSource = new HomeProxyListDataSource();
+  onSelected: () => void = () => {};
+  onRoute: (exit: string, mode: string, key: string) => void = () => {};
+  private pinKey: string = '';
+  private pin: string = '';
+  private pinStore?: preferences.Preferences;
   private vm: ProxyViewModel = new ProxyViewModel();
   /** 内层按钮点击时刻（ClickEvent 无 stopPropagation，用时间窗抑制行冒泡）。 */
   private lastInnerClick: number = 0;
@@ -58,6 +65,18 @@ export struct HomeProxySection {
   @State hasProfile: boolean = false;
   @State groupCount: number = 0;
   @State mode: string = 'rule';
+  @State private switching: boolean = false;
+
+  private async switchMode(mode: string): Promise<void> {
+    if (this.switching || mode === this.mode) return;
+    this.switching = true;
+    try {
+      await this.vm.setMode(mode);
+      if (this.active) this.refresh();
+    } finally {
+      this.switching = false;
+    }
+  }
 
   aboutToAppear(): void {
     this.vm.onChange = () => {
@@ -94,16 +113,51 @@ export struct HomeProxySection {
     this.vm.refresh(context, false);
   }
 
+  private async togglePin(name: string): Promise<void> {
+    const store = this.pinStore;
+    const key = this.pinKey;
+    if (!store || !key) {
+      this.toast(this.getStr('app.string.proxy_pin_error'));
+      return;
+    }
+    try {
+      const next = name === this.pin ? '' : name;
+      if (next) store.putSync(key, next);
+      else store.deleteSync(key);
+      this.pin = next;
+      this.syncViewState();
+      await store.flush();
+    } catch (_) {
+      this.toast(this.getStr('app.string.proxy_pin_error'));
+    }
+  }
+
   private syncViewState(): void {
     this.loading = this.vm.loading;
     this.error = this.vm.error;
     this.waitingForCore = this.vm.waitingForCore;
     this.hasProfile = this.vm.hasProfile;
-    this.groupCount = this.vm.groups.length;
+    if (this.pinKey !== this.vm.profileKey) {
+      this.pinKey = this.vm.profileKey;
+      this.pin = '';
+      try {
+        const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+        this.pinStore = preferences.getPreferencesSync(ctx, { name: 'home_proxy_pins' });
+        if (this.pinKey) this.pin = this.pinStore.getSync(this.pinKey, '') as string;
+      } catch (_) {
+        this.pinStore = undefined;
+      }
+    }
+    const plan = mainProxyPlan(this.vm.groups, this.vm.proxies, this.vm.mode, this.pin, this.vm.matchTarget);
+    this.groupCount = plan.groups.length;
+    const root = plan.routes.get(plan.main);
+    const exit = this.vm.mode === 'direct' ? 'DIRECT' : (root?.exit ?? '');
+    const choices = this.vm.groups.map((g) => JSON.stringify([g.name, g.now ?? ''])).sort();
+    this.onRoute(exit, this.vm.mode, JSON.stringify([this.pinKey, this.vm.mode, ...choices]));
     this.mode = this.vm.mode;
     const now = Date.now();
-    this.rows.update(this.vm.groups, this.vm.proxies, this.vm.expanded, this.vm.testingGroup,
-      (name: string) => this.vm.delayDisplay(name, now));
+    this.rows.update(plan.groups, this.vm.proxies, this.vm.expanded, this.vm.testingGroup,
+      (name: string) => this.vm.delayDisplay(name, now), plan.routes);
   }
 
   private testGroup(name: string): void {
@@ -113,7 +167,13 @@ export struct HomeProxySection {
 
   private async selectProxy(groupName: string, proxyName: string): Promise<void> {
     try {
+      const profile = this.vm.profileKey;
+      const before = this.vm.groups.find((g) => g.name === groupName)?.now;
       await this.vm.selectProxy(groupName, proxyName);
+      const after = this.vm.groups.find((g) => g.name === groupName)?.now;
+      if (this.active && profile === this.vm.profileKey && before !== after && after === proxyName) {
+        this.onSelected();
+      }
       this.toast(I18n.t('proxy_selected', proxyName));
     } catch (error) {
       this.toast(I18n.t('proxy_switch_failed', (error as Error).message));
@@ -254,7 +314,7 @@ export struct HomeProxySection {
       .onClick(() => this.onGoConfig())
 
       Divider().color($r('sys.color.comp_divider')).strokeWidth(1)
-      if (this.loading) {
+      if (this.loading || !this.active || this.switching) {
         Row({ space: 10 }) {
           LoadingProgress().width(20).height(20)
           Text($r('app.string.home_proxy_loading'))
@@ -293,7 +353,7 @@ export struct HomeProxySection {
         .padding(16)
         .width('100%')
         .alignItems(HorizontalAlign.Center)
-      } else if (this.groupCount === 0) {
+      } else if (this.groupCount === 0 && this.mode !== 'direct') {
         Column({ space: 10 }) {
           Text($r('app.string.home_proxy_empty'))
             .fontSize(13)
@@ -319,7 +379,8 @@ export struct HomeProxySection {
           .fontColor(this.mode === mode ? Color.White : $r('sys.color.font_primary'))
           .backgroundColor(this.mode === mode ? $r('app.color.brand') : $r('sys.color.comp_background_primary'))
           .accessibilityChecked(this.mode === mode)
-          .onClick(() => { this.vm.setMode(mode); })
+          .enabled(!this.switching && this.hasProfile && this.active)
+          .onClick(() => { void this.switchMode(mode); })
       }, (m: string) => m)
     }
     .width('100%')
@@ -332,24 +393,48 @@ export struct HomeProxySection {
       if (!row.first) {
         Divider().color($r('sys.color.comp_divider')).strokeWidth(1)
       }
+      if (row.route?.main) {
+        Row({ space: 8 }) {
+          Text(this.mode === 'global' ? $r('app.string.proxy_global_exit') : $r('app.string.proxy_main'))
+            .fontSize(13).fontWeight(FontWeight.Bold).fontColor($r('app.color.brand_text'))
+          if (this.mode === 'rule') {
+            Text(row.route?.pinned ? $r('app.string.proxy_pinned') : $r('app.string.proxy_auto'))
+              .fontSize(11).fontColor($r('sys.color.font_secondary'))
+            Blank()
+            Text($r('app.string.proxy_followers', row.route?.followers ?? 0))
+              .fontSize(11).fontColor($r('sys.color.font_secondary'))
+          }
+        }.width('100%').padding({ left: 14, right: 14, top: 12 })
+      }
       // 组头（点击展开/收起）
       Row() {
-        Text(row.icon)
-          .fontSize(16)
-        Text(groupDisplayName(row.group))
-          .fontSize(14)
-          .fontWeight(FontWeight.Medium)
-          .margin({ left: 8 })
-          .layoutWeight(1)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-        // 当前选中：规则模式下为该组的选中，非全局出口。
-        Text(row.current)
-          .fontSize(11)
-          .fontColor($r('sys.color.font_secondary'))
-          .margin({ right: 8 })
-          .constraintSize({ maxWidth: '28%' })
-          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        Column({ space: 4 }) {
+          Text(groupDisplayName(row.group))
+            .fontSize(row.route?.main ? 16 : 14).fontWeight(FontWeight.Medium)
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          Row({ space: 4 }) {
+            if (row.route?.follows) {
+              Text($r('app.string.proxy_following')).fontSize(11).fontColor($r('app.color.brand_text'))
+            }
+            if (row.current !== '--' && row.current !== row.route?.exit && row.current !== 'undefined') {
+              Text(row.current + ' →').fontSize(11).fontColor($r('sys.color.font_secondary'))
+                .constraintSize({ maxWidth: '42%' }).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            }
+            Text(row.route?.dynamic ? $r('app.string.proxy_dynamic') : (row.route?.exit || '—'))
+              .fontSize(row.route?.main ? 14 : 12)
+              .fontColor(row.route?.main ? $r('app.color.brand_text') : $r('sys.color.font_secondary'))
+              .layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+          }.width('100%')
+        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+        if (row.route?.canPin) {
+          Button(row.route?.pinned ? $r('app.string.proxy_unpin') : $r('app.string.proxy_pin'))
+            .height(30).fontSize(12).padding({ left: 8, right: 8 }).margin({ right: 5 })
+            .fontColor($r('app.color.brand_text')).backgroundColor(Color.Transparent)
+            .onClick(() => {
+              this.markInnerClick();
+              void this.togglePin(row.group);
+            })
+        }
         // 测速按钮：批量测速进行中时显示转圈（内层点击不触发组展开）。
         if (row.testing) {
           Row({ space: 5 }) {
@@ -388,7 +473,7 @@ export struct HomeProxySection {
       .padding(12)
       .onClick(() => this.rowToggle(row.group))
 
-    }.width('100%')
+    }.width('100%').backgroundColor(row.route?.main ? '#10477EFF' : Color.Transparent)
   }
 
   /** 节点行：点行切换节点；点延迟只测该单个节点（不触发切换）。 */
