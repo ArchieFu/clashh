@@ -3,6 +3,8 @@
 本指南介绍如何初始化锁定版本的 mihomo 内核、编译 `libflclash.so`，使用 DevEco Studio 构建并安装 ClashH。
 
 > 项目只发布源码，不提供预编译 HAP 或内核文件。请按[内核版本与补丁](../kernel/README.md)中的说明构建，不使用来源不明的旧二进制文件。
+>
+> 需要无人值守/模型自动执行完整流程（go-ohos 构建、签名材料生成、安装与真机校验）时，见[从 0 到真机自动安装](guide/zero-to-device-install.md)。
 
 ## 1. 环境要求
 
