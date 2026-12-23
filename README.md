@@ -210,6 +210,17 @@ bash scripts/check-no-secrets.sh
 
 报告问题时，请附设备型号、系统版本、应用版本、复现步骤及脱敏诊断摘要。请勿公开订阅链接、节点凭据、IP 或原始日志。
 
+## 贡献者
+
+感谢每一位参与 ClashH 改进的开发者。不论是一行修复、文档完善，还是完整功能，每一份贡献都值得被记录。
+
+| 贡献者 | 贡献内容 |
+| --- | --- |
+| [ArchieFu](https://github.com/ArchieFu) | 订阅 UA 兼容、AnyTLS 支持与构建安装指南（[PR #1](https://github.com/LanceC417/clashh/pull/1)） |
+| [KorionCN](https://github.com/KorionCN) | 主代理组、出口 IP 检测、后台通知、构建及 VPN/RPC 稳定性改进（[PR #2](https://github.com/LanceC417/clashh/pull/2)） |
+
+按首次 PR 合并顺序记录；感谢所有通过 Issue、测试与反馈帮助项目成长的朋友。
+
 ## 开源许可
 
 ClashH 采用 **GPL-3.0-only** 开源许可。感谢 [mihomo](https://github.com/MetaCubeX/mihomo)、[ClashBox](https://github.com/xiaobaigroup/ClashBox) 及相关开源项目的贡献。
