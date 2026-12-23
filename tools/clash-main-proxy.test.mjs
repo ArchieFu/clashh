@@ -120,6 +120,28 @@ test('late IP responses cannot overwrite a more recent switch or a disconnect', 
   assert.equal(current.info,undefined);
   assert.equal(current.busy,false);
 });
+test('manual mode clears the previous exit and waits for a tap before checking again', async()=>{
+  let calls=0;
+  const Checker=load('service/ExitIp','ExitChecker',{HttpProtocol:{HTTP1_1:0},RequestMethod:{GET:1},HttpDataType:{STRING:2},createHttp:()=>({
+    async request(){
+      const ip='203.0.113.' + (++calls);
+      return {responseCode:200,result:JSON.stringify({success:true,ip})};
+    },
+    destroy(){}
+  })});
+  const checker=new Checker();
+  let state;
+  checker.onChange=value=>{state=value};
+  await checker.run(false,false);
+  assert.equal(state.info.ip,'203.0.113.1');
+  checker.onNodeChanged(false,false);
+  assert.equal(state.info,undefined);
+  assert.equal(state.busy,false);
+  await new Promise(resolve=>setTimeout(resolve,550));
+  assert.equal(calls,1);
+  await checker.run(false,false);
+  assert.equal(state.info.ip,'203.0.113.2');
+});
 test('rapid selections issue one lookup and a cancelled scheduled check never starts',async()=>{
   const urls=[];
   const Checker=load('service/ExitIp','ExitChecker',{HttpProtocol:{HTTP1_1:0},RequestMethod:{GET:1},HttpDataType:{STRING:2},createHttp:()=>({
@@ -132,12 +154,6 @@ test('rapid selections issue one lookup and a cancelled scheduled check never st
   const cancelled=new Checker();
   cancelled.onNodeChanged(true, false);
   cancelled.onNodeChanged(false, false);
-  const manual=new Checker();
-  let state;
-  manual.onChange=value=>{state=value};
-  manual.onNodeChanged(false, true);
-  assert.equal(state.busy,false);
-  assert.equal(state.info,undefined);
   await new Promise(resolve=>setTimeout(resolve,550));
   assert.deepEqual(urls,['https://ipwho.is/?lang=en']);
 });
