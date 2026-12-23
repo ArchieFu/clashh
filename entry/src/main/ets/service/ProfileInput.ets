@@ -7,7 +7,7 @@ import { parseYaml } from '../utils/YamlParser';
 
 const SUPPORTED_SCHEMES: string[] = [
   'ss://', 'vmess://', 'vless://', 'trojan://', 'hysteria://', 'hysteria2://',
-  'tuic://', 'wireguard://', 'http://', 'https://'
+  'tuic://', 'anytls://', 'wireguard://', 'http://', 'https://'
 ];
 
 export function normalizeProfileInput(rawValue: string): string {

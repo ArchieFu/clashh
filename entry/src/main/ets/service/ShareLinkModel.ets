@@ -21,7 +21,7 @@ export function groupDisplayName(name: string): string {
 
 /** 支持的分享链接协议头。 */
 export const SHARE_SCHEMES: string[] = [
-  'ss', 'ssr', 'vmess', 'vless', 'trojan', 'hysteria', 'hysteria2', 'hy2', 'tuic'
+  'ss', 'ssr', 'vmess', 'vless', 'trojan', 'hysteria', 'hysteria2', 'hy2', 'tuic', 'anytls'
 ];
 
 // ---------------------------------------------------------------------------

@@ -131,7 +131,7 @@ export struct ConfigurationPage {
     return sortProfilesForPresentation(this.profiles, this.currentUid);
   }
 
-  /** 解析扫描结果：兼容订阅地址与 ss/vmess/vless/trojan/hysteria/tuic 分享链接 */
+  /** 解析扫描结果：兼容订阅地址与 ss/vmess/vless/trojan/hysteria/tuic/anytls 分享链接 */
   parseScanResult(rawValue: string): string {
     return normalizeProfileInput(rawValue);
   }
