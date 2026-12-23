@@ -1,5 +1,6 @@
 {
   "string": [
+    { "name": "proxy_cached_preview", "value": "上次选择 · 正在刷新…" },
     { "name": "ip_details", "value": "IP 检测详情" },
     { "name": "ip_location", "value": "归属地  %s" },
     { "name": "ip_time", "value": "检测时间  %s" },
