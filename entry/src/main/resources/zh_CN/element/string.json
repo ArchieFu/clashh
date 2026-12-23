@@ -25,8 +25,10 @@
     { "name": "ip_wait", "value": "检测中…" },
     { "name": "ip_again", "value": "重新检测" },
     { "name": "ip_error", "value": "未获取到出口 IP，请检查网络后重试" },
-    { "name": "ip_info", "value": "切换节点后自动向 ipwho.is 查询出口 IP 和归属地" },
-    { "name": "ip_scope", "value": "IP检测结果仅供参考" },
+    { "name": "ip_auto", "value": "切换节点后自动检测 IP" },
+    { "name": "ip_auto_hint", "value": "VPN 连接时切换节点会请求 ipwho.is，该站点会看到本次请求的出口 IP。" },
+    { "name": "ip_info", "value": "检测 ipwho.is 看到的出口 IP 和归属地" },
+    { "name": "ip_scope", "value": "结果仅代表检测站点看到的出口，其他流量可能走不同线路。" },
     {
       "name": "profile_monthly_title",
       "value": "流量统计"

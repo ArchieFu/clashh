@@ -58,6 +58,7 @@ export struct HomePage {
   @State private routeExit: string = '';
   @State private routeMode: string = 'rule';
   private routeKey: string = '';
+  @StorageProp('ClashH.autoCheckExitIp') @Watch('onAutoCheckChanged') autoCheckExitIp: boolean = false;
   private checker: ExitChecker = new ExitChecker();
   @State private ipResult: ExitCheckState = new ExitCheckState();
   private vm: HomeViewModel = new HomeViewModel();
@@ -144,6 +145,10 @@ export struct HomePage {
     }
     this.warmUpStarted = false;
     this.warmUpCoreInBackground();
+  }
+
+  private onAutoCheckChanged(): void {
+    if (!this.autoCheckExitIp) this.checker.reset();
   }
 
   aboutToDisappear(): void {
@@ -400,7 +405,7 @@ export struct HomePage {
         onGoConfig: () => this.onGoConfig(),
         onSelected: () => {
           if (this.state.connected && !this.state.connecting && !this.reconnecting) {
-            this.checker.schedule(I18n.t('ip_lang') === 'en');
+            this.checker.onNodeChanged(this.autoCheckExitIp, I18n.t('ip_lang') === 'en');
           }
         },
         onRoute: (exit: string, mode: string, key: string) => {

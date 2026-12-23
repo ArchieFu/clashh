@@ -105,8 +105,10 @@ export class ExitChecker {
     this.onChange(new ExitCheckState());
   }
 
-  schedule(english: boolean): void {
+  onNodeChanged(enabled: boolean, english: boolean): void {
+    // Always invalidate the old exit, even when the next check must be manual.
     this.reset();
+    if (!enabled) return;
     this.timer = setTimeout(() => {
       this.timer = -1;
       void this.run(false, english);

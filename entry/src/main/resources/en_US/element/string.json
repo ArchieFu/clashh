@@ -25,8 +25,10 @@
     { "name": "ip_wait", "value": "Checking…" },
     { "name": "ip_again", "value": "Recheck" },
     { "name": "ip_error", "value": "Could not detect IP. Check your connection and retry." },
-    { "name": "ip_info", "value": "Switching nodes checks the exit IP and location via ipwho.is" },
-    { "name": "ip_scope", "value": "IP check results are for reference only" },
+    { "name": "ip_auto", "value": "Check IP after switching nodes" },
+    { "name": "ip_auto_hint", "value": "When connected, switching nodes sends a request to ipwho.is, which sees the exit IP." },
+    { "name": "ip_info", "value": "Check the exit IP and location seen by ipwho.is" },
+    { "name": "ip_scope", "value": "Only the exit seen by the check site is shown. Other traffic may use a different route." },
     {
       "name": "profile_monthly_title",
       "value": "Traffic statistics"

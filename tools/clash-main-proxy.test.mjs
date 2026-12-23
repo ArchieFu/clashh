@@ -127,11 +127,17 @@ test('rapid selections issue one lookup and a cancelled scheduled check never st
     destroy(){}
   })});
   const checker=new Checker();
-  checker.schedule(false);
-  checker.schedule(true);
+  checker.onNodeChanged(true, false);
+  checker.onNodeChanged(true, true);
   const cancelled=new Checker();
-  cancelled.schedule(false);
-  cancelled.reset();
+  cancelled.onNodeChanged(true, false);
+  cancelled.onNodeChanged(false, false);
+  const manual=new Checker();
+  let state;
+  manual.onChange=value=>{state=value};
+  manual.onNodeChanged(false, true);
+  assert.equal(state.busy,false);
+  assert.equal(state.info,undefined);
   await new Promise(resolve=>setTimeout(resolve,550));
   assert.deepEqual(urls,['https://ipwho.is/?lang=en']);
 });
