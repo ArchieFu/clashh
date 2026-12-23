@@ -34,13 +34,21 @@ const START_WINDOW_HOLD_MS = 1000;
 /** call 事件回调必须同步返回一个实现 rpc.Parcelable 的对象。 */
 class CardCallResult implements rpc.Parcelable {
   marshalling(dataOut: rpc.MessageSequence): boolean {
-    dataOut.writeInt(0);
-    return true;
+    try {
+      dataOut.writeInt(0);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   unmarshalling(dataIn: rpc.MessageSequence): boolean {
-    dataIn.readInt();
-    return true;
+    try {
+      dataIn.readInt();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 }
 
@@ -364,11 +372,13 @@ export default class EntryAbility extends UIAbility {
    * 保留默认安全区布局，标题、按钮和浮动 Dock 不进入挖孔/手势区。
    */
   private updateSystemBarAppearance(colorMode?: ConfigurationConstant.ColorMode): void {
-    if (!this.mainWindow) {
+    if (!this.mainWindow || deviceInfo.deviceType === '2in1') {
       return;
     }
     const isDark = colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
     const contentColor = isDark ? '#FFFFFFFF' : '#FF1A1A1A';
+    // 2in1 已在上方排除；剩余目标手机/平板支持此 API。
+    // @SuppressWarnings syscap
     this.mainWindow.setWindowSystemBarProperties({
       statusBarColor: '#00000000',
       statusBarContentColor: contentColor,

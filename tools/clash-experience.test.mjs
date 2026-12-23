@@ -29,7 +29,7 @@ test('diagnostic accepts actual numeric package version and rounds bounded count
 test('copy and share use only user visible preview, not original errors or log details', () => {
   const s = read('pages/ConnectionsPage.ets');
   const exportBlock = s.slice(s.indexOf('  async copyReport()'),s.indexOf('  private clockTime()'));
-  assert.match(exportBlock,/createPlainTextData\(this.reportPreview\)/);
+  assert.match(exportBlock,/createData\(pasteboard\.MIMETYPE_TEXT_PLAIN, this.reportPreview\)/);
   assert.match(exportBlock,/content: this.reportPreview/);
   assert.doesNotMatch(exportBlock,/lastError|check.detail|GetVersion/);
   assert.match(s,/onHidden\(\(\) => this.setPageShown\(false\)\)/);

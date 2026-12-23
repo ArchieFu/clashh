@@ -13,7 +13,7 @@ export function immersiveDestinationTitle(): NavigationTitleOptions {
     mainTitleModifier: titleText
   };
   // SDK 23–25 保留系统原生外观；无系统材质能力时也不创建模拟材质。
-  if (deviceInfo.sdkApiVersion >= 26 && deviceInfo.apiAvailable('26.0.0')) {
+  if (deviceInfo.apiAvailable('26.0.0')) {
     try {
       if (uiMaterial.isImmersiveMaterialSupported()) {
         options.systemMaterial = new uiMaterial.ImmersiveMaterial({
@@ -36,7 +36,7 @@ export const ROOT_TITLE_HEIGHT: number = 56;
 export function immersiveRootTitle(): NavigationTitleOptions {
   const options: NavigationTitleOptions = immersiveDestinationTitle();
   options.barStyle = BarStyle.STACK;
-  if (deviceInfo.sdkApiVersion >= 26 && deviceInfo.apiAvailable('26.0.0')) {
+  if (deviceInfo.apiAvailable('26.0.0')) {
     // 原生渐进模糊必须由系统绘制；指定 backgroundColor 会覆盖该效果。
     options.backgroundColor = undefined;
     options.scrollEffectOptions = { scrollEffectType: ScrollEffectType.GRADUAL_BLUR };

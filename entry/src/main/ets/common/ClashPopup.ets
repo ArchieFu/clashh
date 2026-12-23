@@ -3,7 +3,7 @@ import { deviceInfo } from '@kit.BasicServicesKit';
 import { display, promptAction, UIContext, uiMaterial, window } from '@kit.ArkUI';
 
 function immersivePopupMaterial(): SystemUiMaterial | undefined {
-  if (deviceInfo.sdkApiVersion >= 26 && deviceInfo.apiAvailable('26.0.0')) {
+  if (deviceInfo.apiAvailable('26.0.0')) {
     try {
       if (uiMaterial.isImmersiveMaterialSupported()) {
         return new uiMaterial.ImmersiveMaterial({
@@ -53,13 +53,15 @@ export function showClashToast(context: UIContext, message: ResourceStr): void {
     };
     const prompt = context.getPromptAction();
     const material = immersivePopupMaterial();
-    if (material !== undefined) {
-      options.systemMaterial = material;
-      try {
-        prompt.showToast(options);
-        return;
-      } catch (_) {
-        options.systemMaterial = undefined;
+    if (deviceInfo.apiAvailable('26.0.0')) {
+      if (material !== undefined) {
+        options.systemMaterial = material;
+        try {
+          prompt.showToast(options);
+          return;
+        } catch (_) {
+          options.systemMaterial = undefined;
+        }
       }
     }
     try { prompt.showToast(options); } catch (_) {}
@@ -67,7 +69,7 @@ export function showClashToast(context: UIContext, message: ResourceStr): void {
 }
 
 export function clashDialogMaterial(tint: ResourceColor = $r('app.color.modal_glass_tint')): SystemUiMaterial | undefined {
-  if (deviceInfo.sdkApiVersion >= 26 && deviceInfo.apiAvailable('26.0.0')) {
+  if (deviceInfo.apiAvailable('26.0.0')) {
     try {
       if (uiMaterial.isImmersiveMaterialSupported()) {
         return new uiMaterial.ImmersiveMaterial({
@@ -110,11 +112,14 @@ export function showClashDialog(context: UIContext, options: promptAction.ShowDi
       cancel: () => reject(new Error('dialog_cancelled'))
     };
     const material = clashDialogMaterial(tint);
-    if (material !== undefined) {
-      dialog.systemMaterial = material;
-    } else {
-      dialog.backgroundColor = $r('sys.color.comp_background_primary');
-      dialog.backgroundBlurStyle = BlurStyle.NONE;
+    dialog.backgroundColor = $r('sys.color.comp_background_primary');
+    dialog.backgroundBlurStyle = BlurStyle.NONE;
+    if (deviceInfo.apiAvailable('26.0.0')) {
+      if (material !== undefined) {
+        dialog.backgroundColor = undefined;
+        dialog.backgroundBlurStyle = undefined;
+        dialog.systemMaterial = material;
+      }
     }
     context.showAlertDialog(dialog);
   });

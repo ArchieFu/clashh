@@ -196,8 +196,9 @@ struct ClashCard {
   @Builder
   RocketMark(size: number, rightMargin: number, topMargin: number) {
     Stack() {
-      Circle({ width: size, height: size })
-        .fill(this.connectedVisual() ? $r('app.color.brand') : $r('app.color.card_rocket_off_bg'))
+      Row()
+        .width(size).height(size).borderRadius(size / 2)
+        .backgroundColor(this.connectedVisual() ? $r('app.color.brand') : $r('app.color.card_rocket_off_bg'))
       Image($r('app.media.ic_rocket'))
         .width(size * 0.6)
         .height(size * 0.6)

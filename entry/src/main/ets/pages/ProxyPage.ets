@@ -11,6 +11,7 @@ import { I18n, ProxyGroup, Proxy } from 'proxy_core';
 import { common } from '@kit.AbilityKit';
 import { isWidePhoneBreakpoint } from '../common/breakpoint/BreakPointSystem2D';
 import { groupDisplayName } from '../service/ShareLinkModel';
+import { refreshAllCards } from '../service/CardStateStore';
 
 // Index 里的 HdsTabs 开了 barOverlap，TabContent 会延伸到悬浮 Dock 之下。
 // 列表底部必须让出 Dock 高度（barHeight 52）+ 底部边距（手机 8）+ 材质渐变余量，
@@ -125,6 +126,19 @@ export struct ProxyPage {
       this.toast(I18n.t('proxy_selected', proxyName));
     } catch (error) {
       // 内核/持久化失败时 selection 未被改动；统一补上本地化的失败前缀。
+      const message = (error as Error).message;
+      const prefix = I18n.t('proxy_switch_failed', '');
+      this.toast(message.indexOf(prefix) === 0 ? message : I18n.t('proxy_switch_failed', message));
+    }
+  }
+
+  /** 失败提示原因且保留旧模式；成功后立即更新本页数据、桌面卡片与首页出口。 */
+  private async setMode(mode: string): Promise<void> {
+    try {
+      await this.vm.setMode(mode);
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      void refreshAllCards(context, false);
+    } catch (error) {
       const message = (error as Error).message;
       const prefix = I18n.t('proxy_switch_failed', '');
       this.toast(message.indexOf(prefix) === 0 ? message : I18n.t('proxy_switch_failed', message));
@@ -266,7 +280,7 @@ export struct ProxyPage {
             top: 6, bottom: 6 })
           .backgroundColor(this.mode === mode ? $r('app.color.brand') : $r('app.color.button_container_background'))
           .borderRadius(16)
-          .onClick(() => { this.vm.setMode(mode); })
+          .onClick(() => { this.setMode(mode); })
       })
     }
   }

@@ -118,12 +118,17 @@ interface CardBaseState {
 
 /** 读取配置 YAML 原文；不存在、空文件或超过大小上限时返回空串。 */
 async function readProfileContent(context: common.Context, uid: string): Promise<string> {
-  const path = `${context.filesDir}/profiles/${uid}.yaml`;
-  const stat = await fileIo.stat(path);
-  if (stat.size <= 0 || stat.size > MAX_OFFLINE_CONFIG_BYTES) {
-    return '';
+  try {
+    const path = `${context.filesDir}/profiles/${uid}.yaml`;
+    const stat = await fileIo.stat(path);
+    if (stat.size <= 0 || stat.size > MAX_OFFLINE_CONFIG_BYTES) {
+      return '';
+    }
+    return await fileIo.readText(path);
+  } catch (error) {
+    // 上层负责提示/回滚，保留原始异常，不能将失败当成成功。
+    throw error as Error;
   }
-  return await fileIo.readText(path);
 }
 
 /**

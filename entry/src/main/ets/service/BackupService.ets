@@ -25,21 +25,31 @@ export class BackupService {
   constructor(context: common.UIAbilityContext) { this.context = context; }
 
   private async settings(): Promise<BackupSettings> {
-    const s = await preferences.getPreferences(this.context, { name: 'clashh_settings' });
-    return { language: String(await s.get('language', 'auto')), theme: String(await s.get('theme', 'auto')),
-      dns: String(await s.get('dns', '')), mixedPort: Number(await s.get('mixedPort', 7890)),
-      mode: String(await s.get('mode', '')), domesticDirect: Boolean(await s.get('domesticDirect', true)) };
+    try {
+      const s = await preferences.getPreferences(this.context, { name: 'clashh_settings' });
+      return { language: String(await s.get('language', 'auto')), theme: String(await s.get('theme', 'auto')),
+        dns: String(await s.get('dns', '')), mixedPort: Number(await s.get('mixedPort', 7890)),
+        mode: String(await s.get('mode', '')), domesticDirect: Boolean(await s.get('domesticDirect', true)) };
+    } catch (error) {
+      // 上层负责提示/回滚，保留原始异常，不能将失败当成成功。
+      throw error as Error;
+    }
   }
 
   private async putSettings(value: BackupSettings): Promise<void> {
-    const s = await preferences.getPreferences(this.context, { name: 'clashh_settings' });
-    await s.put('language', value.language);
-    await s.put('theme', value.theme);
-    await s.put('dns', value.dns);
-    await s.put('mixedPort', value.mixedPort);
-    await s.put('mode', value.mode);
-    await s.put('domesticDirect', value.domesticDirect);
-    await s.flush();
+    try {
+      const s = await preferences.getPreferences(this.context, { name: 'clashh_settings' });
+      await s.put('language', value.language);
+      await s.put('theme', value.theme);
+      await s.put('dns', value.dns);
+      await s.put('mixedPort', value.mixedPort);
+      await s.put('mode', value.mode);
+      await s.put('domesticDirect', value.domesticDirect);
+      await s.flush();
+    } catch (error) {
+      // 上层负责提示/回滚，保留原始异常，不能将失败当成成功。
+      throw error as Error;
+    }
   }
 
   async exportBytes(password: string): Promise<Uint8Array> {
@@ -115,34 +125,42 @@ export class BackupService {
   }
 
   async readFile(uri: string): Promise<Uint8Array> {
-    const f = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
     try {
-      const stat = await fileIo.stat(f.fd);
-      if (stat.size <= 0 || stat.size > BACKUP_MAX_FILE) throw new Error('backup_too_large');
-      const data = new Uint8Array(stat.size);
-      let offset = 0;
-      while (offset < data.length) {
-        const chunk = new ArrayBuffer(Math.min(256 * 1024, data.length - offset));
-        const read = await fileIo.read(f.fd, chunk);
-        if (read <= 0) throw new Error('backup_invalid');
-        data.set(new Uint8Array(chunk, 0, read), offset);
-        offset += read;
-      }
-      return data;
-    } finally { await fileIo.close(f); }
+      const f = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
+      try {
+        const stat = await fileIo.stat(f.fd);
+        if (stat.size <= 0 || stat.size > BACKUP_MAX_FILE) throw new Error('backup_too_large');
+        const data = new Uint8Array(stat.size);
+        let offset = 0;
+        while (offset < data.length) {
+          const chunk = new ArrayBuffer(Math.min(256 * 1024, data.length - offset));
+          const read = await fileIo.read(f.fd, chunk);
+          if (read <= 0) throw new Error('backup_invalid');
+          data.set(new Uint8Array(chunk, 0, read), offset);
+          offset += read;
+        }
+        return data;
+      } finally { await fileIo.close(f); }
+    } catch (error) {
+      throw error as Error;
+    }
   }
 
   async writeFile(uri: string, bytes: Uint8Array): Promise<void> {
-    const f = await fileIo.open(uri, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
     try {
-      let offset = 0;
-      while (offset < bytes.length) {
-        const part = bytes.slice(offset, Math.min(offset + 256 * 1024, bytes.length));
-        const written = await fileIo.write(f.fd, part.buffer as ArrayBuffer);
-        if (written <= 0) throw new Error('backup_write_failed');
-        offset += written;
-      }
-      await fileIo.fsync(f.fd);
-    } finally { await fileIo.close(f); }
+      const f = await fileIo.open(uri, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+      try {
+        let offset = 0;
+        while (offset < bytes.length) {
+          const part = bytes.slice(offset, Math.min(offset + 256 * 1024, bytes.length));
+          const written = await fileIo.write(f.fd, part.buffer as ArrayBuffer);
+          if (written <= 0) throw new Error('backup_write_failed');
+          offset += written;
+        }
+        await fileIo.fsync(f.fd);
+      } finally { await fileIo.close(f); }
+    } catch (error) {
+      throw error as Error;
+    }
   }
 }

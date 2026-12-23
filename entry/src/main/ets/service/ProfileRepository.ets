@@ -109,7 +109,11 @@ export class ProfileRepository {
   private async clearCommittedSnapshot(profile: Profile): Promise<void> {
     if (!(await this.isCommittedSnapshot(profile))) throw new Error(I18n.t('subscription_rescue_required'));
     const path = this.profilePath(profile.uid) + '.last-good';
-    if (await this.exists(path)) await fileIo.unlink(path);
+    try {
+      if (await this.exists(path)) await fileIo.unlink(path);
+    } catch (error) {
+      throw error as Error;
+    }
     if (await this.exists(path)) throw new Error(I18n.t('subscription_cleanup_failed'));
     // 副本删除后只余提交标记和新正文校验副本；即使辅助文件清理失败也不会变成救援状态。
     await this.removeQuietly(path + '.commit');

@@ -12,6 +12,7 @@ import { VpnMutationQueue } from '../service/VpnMutationQueue';
 import { isOwnVpnActive } from '../service/VpnNetworkStatus';
 import { pushVpnGoneToForms } from '../service/CardDisconnectPush';
 import { applyDomesticDirectRules } from '../service/DomesticDirectRules';
+import { parseRuntimeProxySnapshot, resolveGlobalExit } from '../service/GlobalExitPolicy';
 import { MonthlyTrafficRecorder, MonthlyTrafficSnapshot, TrafficCounters } from '../service/MonthlyTrafficRecorder';
 import {
   AppState,
@@ -157,6 +158,12 @@ interface ConfigStatusResult {
 /** 内核返回的稳定中文错误码/文本在 ArkTS 边界按当前语言替换。 */
 function localizeCoreError(message: string): string {
   const text = message.trim();
+  if (text === '没有可用的全局出口节点') {
+    return I18n.t('global_exit_unavailable');
+  }
+  if (text === '已保存的全局出口节点不可用') {
+    return I18n.t('global_saved_exit_unavailable');
+  }
   if (text === '参数错误') {
     return I18n.t('core_error_invalid_params');
   }
@@ -572,7 +579,8 @@ class ClashVpnServiceImpl extends ClashVpnService {
         hilog.info(0x0000, TAG, '[timing] options.enter +0ms');
         const optionState = this.stringParam(request, 0, I18n.t('rpc_param_options'));
         const options = JSON.parse(optionState) as OptionState;
-        this.optionState = {
+        const previousState = this.optionState;
+        const nextState: OptionState = {
           mode: options.mode ?? this.optionState.mode,
           mixedPort: options.mixedPort ?? this.optionState.mixedPort,
           dns: options.dns ?? this.optionState.dns,
@@ -584,12 +592,29 @@ class ClashVpnServiceImpl extends ClashVpnService {
         const shouldReload = !skipReload && this.coreInitialized && this.loadedProfileId.length > 0 &&
           (options.mode !== undefined || options.mixedPort !== undefined ||
             options.domesticDirect !== undefined);
-        if (shouldReload) {
-          await this.loadProfile(this.loadedProfileId);
-        } else if (this.coreInitialized && options.dns !== undefined) {
-          await updateDns(options.dns);
+        let stateApplied = false;
+        try {
+          let inheritedGlobalExit = '';
+          const nextMode = (nextState.mode ?? '').trim().toLowerCase();
+          if (shouldReload && nextMode === 'global') {
+            // 必须在重载前读取仍处于当前模式的真实代理表：重载后规则组会回到
+            // 配置默认值，无法再知道用户刚才在规则模式选中的是哪个出口。
+            inheritedGlobalExit = await this.resolveGlobalModeSwitch(this.loadedProfileId);
+          }
+          this.optionState = nextState;
+          stateApplied = true;
+          if (shouldReload) {
+            await this.loadProfile(this.loadedProfileId, inheritedGlobalExit);
+          } else if (this.coreInitialized && options.dns !== undefined) {
+            await updateDns(options.dns);
+          }
+          return '{"status":"ok"}';
+        } catch (error) {
+          // 重载失败（包括全局出口不可用）时内核仍处于旧模式，运行参数也必须保持一致。
+          if (stateApplied) this.optionState = previousState;
+          if (error instanceof Error) throw error;
+          throw new Error(String(error));
         }
-        return '{"status":"ok"}';
       case RpcMethod.GetVpnRunTime:
         return JSON.stringify({
           milliseconds: this.running ? Date.now() - this.startedAt : 0
@@ -633,6 +658,32 @@ class ClashVpnServiceImpl extends ClashVpnService {
       console.warn(TAG, '包装代理列表失败: ' + (error as Error).message);
       return raw;
     }
+  }
+
+  /**
+   * 切到全局模式前按当前真实状态解析出口：显式保存的 GLOBAL 优先；
+   * 否则继承规则主组的有效选择并返回，仅供本次加载注入 selected-map。
+   * 无法解析、手动值失效或内置策略作为继承结果时抛出可展示错误，绝不静默直连。
+   */
+  private async resolveGlobalModeSwitch(profileId: string): Promise<string> {
+    const saved: Record<string, string> = await this.loadSelectedMap(profileId);
+    const hasManual = typeof saved['GLOBAL'] === 'string' && saved['GLOBAL'].length > 0;
+    let proxies: Record<string, Object> | null = null;
+    try {
+      proxies = parseRuntimeProxySnapshot(getProxies());
+    } catch (error) {
+      console.warn(TAG, '读取运行中的代理表失败: ' + (error as Error).message);
+    }
+    if (proxies === null) {
+      throw new Error(I18n.t(hasManual ? 'global_saved_exit_unavailable' : 'global_exit_unavailable'));
+    }
+    const decision = resolveGlobalExit(proxies, saved);
+    if (decision.source === 'manual') return '';
+    if (decision.source === 'inherited') return decision.name;
+    if (decision.source === 'saved-unavailable') {
+      throw new Error(I18n.t('global_saved_exit_unavailable'));
+    }
+    throw new Error(I18n.t('global_exit_unavailable'));
   }
 
   private async startCore(): Promise<string> {
@@ -812,7 +863,7 @@ class ClashVpnServiceImpl extends ClashVpnService {
   }
 
   /** 将仓库中的 YAML 转成 ClashBox 内核接受的 RawConfig，并立即应用。 */
-  private async loadProfile(profileId: string): Promise<string> {
+  private async loadProfile(profileId: string, inheritedGlobalExit: string = ''): Promise<string> {
     const t0 = Date.now();
     const lap = (label: string): void => {
       console.info(TAG, '[timing] load.' + label + ' +' + String(Date.now() - t0) + 'ms');
@@ -910,6 +961,13 @@ class ClashVpnServiceImpl extends ClashVpnService {
     }
 
     const selectedMap: Record<string, string> = await this.loadSelectedMap(profileId);
+    // 自动继承仅用于本次重载：profile.proxySelected 中没有 GLOBAL 代表用户尚未手动
+    // 选择过全局出口。不能把它写回仓库，否则下次会被误当作明确的手动选择。
+    const manualGlobal = selectedMap['GLOBAL'];
+    if (appliedMode === 'global' && inheritedGlobalExit.length > 0 &&
+      (typeof manualGlobal !== 'string' || manualGlobal.length === 0)) {
+      selectedMap['GLOBAL'] = inheritedGlobalExit;
+    }
     const params: ConfigExtendedParams = {
       'is-patch': false,
       'is-compatible': true,

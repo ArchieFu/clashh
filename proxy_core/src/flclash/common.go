@@ -158,13 +158,22 @@ func applyConfigLocked(rawConfig *config.RawConfig, selected map[string]string, 
 	if err != nil {
 		return err
 	}
+	// Resolve and validate GLOBAL before the executor commits anything. A
+	// global config with neither a saved valid choice nor an inheritable node
+	// must fail explicitly instead of activating mihomo's DIRECT fallback.
+	prepared, err := prepareRuntimeSelections(cfg.Proxies, selected, cfg.General.Mode)
+	if err != nil {
+		return err
+	}
 
 	configLock.Lock()
 	currentConfig = cfg
 	configLock.Unlock()
 
 	executor.ApplyConfig(runtimeSafeConfig(cfg), true) // Apply the optional legacy cache first.
-	lastAppliedSelections = applyExplicitSelections(cfg.Proxies, selected)
+	// Re-apply after the legacy cache so a stale or cross-profile cached
+	// GLOBAL value cannot override the validated manual/inherited route.
+	lastAppliedSelections = applyExplicitSelections(cfg.Proxies, prepared)
 	lastAppliedRaw = rawConfig
 
 	// 运行中：executor 只更新代理/规则/DNS，代理监听器按新配置重建一次（不碰 TUN）。

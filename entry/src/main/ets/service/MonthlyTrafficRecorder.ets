@@ -451,42 +451,47 @@ export class MonthlyTrafficAccumulator {
 }
 
 async function readSaved(path: string): Promise<SavedMonthlyTraffic | null> {
-  if (!await fileIo.access(path)) {
-    return null;
-  }
-  const stored = JSON.parse(await fileIo.readText(path)) as SavedMonthlyTraffic;
-  if (!stored || (stored.version !== 1 && stored.version !== 2) || !isMonthKey(stored.month) ||
-    !Array.isArray(stored.rows)) {
-    throw new Error('Invalid traffic ledger');
-  }
-  const rows: MonthlyProfileTraffic[] = [];
-  const seen: Set<string> = new Set<string>();
-  for (const row of stored.rows) {
-    if (!row || typeof row.profileId !== 'string' || !row.profileId || seen.has(row.profileId) ||
-      !validBytes(row.upload) || !validBytes(row.download)) {
-      throw new Error('Invalid traffic ledger row');
+  try {
+    if (!await fileIo.access(path)) {
+      return null;
     }
-    seen.add(row.profileId);
-    rows.push({ profileId: row.profileId, upload: row.upload, download: row.download });
-  }
-  let gaps: MonthlyTrafficGap[] = [];
-  if (stored.version === 2) {
-    if (!Array.isArray(stored.gaps)) {
-      throw new Error('Invalid traffic ledger gaps');
+    const stored = JSON.parse(await fileIo.readText(path)) as SavedMonthlyTraffic;
+    if (!stored || (stored.version !== 1 && stored.version !== 2) || !isMonthKey(stored.month) ||
+      !Array.isArray(stored.rows)) {
+      throw new Error('Invalid traffic ledger');
     }
-    for (const gap of stored.gaps) {
-      if (!gap || typeof gap.profileId !== 'string' || !gap.profileId || !isMonthKey(gap.fromMonth) ||
-        !isMonthKey(gap.toMonth) || gap.fromMonth > gap.toMonth || !validBytes(gap.upload) ||
-        !validBytes(gap.download) || typeof gap.reason !== 'string' || !gap.reason) {
-        throw new Error('Invalid traffic ledger gap');
+    const rows: MonthlyProfileTraffic[] = [];
+    const seen: Set<string> = new Set<string>();
+    for (const row of stored.rows) {
+      if (!row || typeof row.profileId !== 'string' || !row.profileId || seen.has(row.profileId) ||
+        !validBytes(row.upload) || !validBytes(row.download)) {
+        throw new Error('Invalid traffic ledger row');
       }
-      gaps.push(copyGap(gap));
+      seen.add(row.profileId);
+      rows.push({ profileId: row.profileId, upload: row.upload, download: row.download });
     }
-    if (gaps.length > MAX_MONTHLY_GAPS) {
-      gaps = gaps.slice(gaps.length - MAX_MONTHLY_GAPS);
+    let gaps: MonthlyTrafficGap[] = [];
+    if (stored.version === 2) {
+      if (!Array.isArray(stored.gaps)) {
+        throw new Error('Invalid traffic ledger gaps');
+      }
+      for (const gap of stored.gaps) {
+        if (!gap || typeof gap.profileId !== 'string' || !gap.profileId || !isMonthKey(gap.fromMonth) ||
+          !isMonthKey(gap.toMonth) || gap.fromMonth > gap.toMonth || !validBytes(gap.upload) ||
+          !validBytes(gap.download) || typeof gap.reason !== 'string' || !gap.reason) {
+          throw new Error('Invalid traffic ledger gap');
+        }
+        gaps.push(copyGap(gap));
+      }
+      if (gaps.length > MAX_MONTHLY_GAPS) {
+        gaps = gaps.slice(gaps.length - MAX_MONTHLY_GAPS);
+      }
     }
+    return { version: LEDGER_VERSION, month: stored.month, rows: rows, gaps: gaps };
+  } catch (error) {
+    // 上层负责提示/回滚，保留原始异常，不能将失败当成成功。
+    throw error as Error;
   }
-  return { version: LEDGER_VERSION, month: stored.month, rows: rows, gaps: gaps };
 }
 
 /** 只读：空 month 表示账本无法读取，而不是本月 0 用量。 */

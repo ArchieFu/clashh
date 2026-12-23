@@ -1109,6 +1109,14 @@
       "value": "Subscription URL is missing a host name"
     },
     {
+      "name": "global_exit_unavailable",
+      "value": "No usable exit node is available; the current mode was kept"
+    },
+    {
+      "name": "global_saved_exit_unavailable",
+      "value": "The saved Global exit node is unavailable; select a node again"
+    },
+    {
       "name": "proxy_load_failed",
       "value": "Failed to load configuration: %s"
     },
