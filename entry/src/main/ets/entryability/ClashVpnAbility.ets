@@ -5,9 +5,11 @@ import { VpnExtensionAbility, socket } from '@kit.NetworkKit';
 import { Want, common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { parseYaml } from '../utils/YamlParser';
 import { sanitizeSubscriptionConfig } from '../utils/ConfigSanitizer';
-import { defaultDnsConfig, defaultSnifferConfig, defaultTunConfig, withDefaults } from '../utils/ConfigDefaults';
+import { parseConfigContentAsync } from '../service/ProfileInput';
+import {
+  defaultDnsConfig, defaultTunConfig, normalizeSnifferConfig, withDefaults
+} from '../utils/ConfigDefaults';
 import { VpnMutationQueue } from '../service/VpnMutationQueue';
 import { isOwnVpnActive } from '../service/VpnNetworkStatus';
 import { pushVpnGoneToForms } from '../service/CardDisconnectPush';
@@ -25,38 +27,42 @@ import {
   SESSION_ANCHOR_VERSION,
   SessionAnchor
 } from 'proxy_core';
-import {
-  initClash,
-  installSocketProtection,
-  pauseSocketProtection,
-  completeSocketProtection,
-  startTun,
-  getTunStartupStatus,
-  getTunDiagnostics,
-  stopTun,
-  startListener,
-  stopListener,
-  validateConfig,
-  updateConfig,
-  getTraffic,
-  getTotalTraffic,
-  resetTraffic,
-  getProxies,
-  changeProxy,
-  asyncTestDelay,
-  getConnections,
-  closeConnections,
-  closeConnection,
-  getExternalProviders,
-  getVpnOptions,
-  getVersion,
-  getMemory,
-  getRequestList,
-  clearRequestList,
-  updateDns,
-  startLog,
-  stopLog
-} from 'libflclash.so';
+// Go NAPI 在 InitializeModule 阶段动态生成导出表。命名空间导入避免 ArkTS
+// 在模块实例化时提前校验动态导出名，导致整个 VPN 扩展加载失败。
+import * as Native from 'libflclash.so';
+
+const initClash: (homeDir: string) => boolean = Native.initClash;
+const installSocketProtection: (callback: (id: number, fd: number) => void) => boolean = Native.installSocketProtection;
+const pauseSocketProtection: (vpnGone: boolean) => void = Native.pauseSocketProtection;
+const completeSocketProtection: (id: number, confirmed: boolean) => void = Native.completeSocketProtection;
+const startTun: (fd: number) => boolean = Native.startTun;
+const getTunStartupStatus: () => string = Native.getTunStartupStatus;
+const getTunDiagnostics: () => string = Native.getTunDiagnostics;
+const stopTun: () => void = Native.stopTun;
+const startListener: () => boolean | string = Native.startListener;
+const stopListener: () => void = Native.stopListener;
+const validateConfig: (params: string) => Promise<string> = Native.validateConfig;
+const updateConfig: (params: string) => Promise<string> = Native.updateConfig;
+const getTraffic: () => string = Native.getTraffic;
+const getTotalTraffic: () => string = Native.getTotalTraffic;
+const resetTraffic: () => void = Native.resetTraffic;
+const getProxies: () => string = Native.getProxies;
+const changeProxy: (params: string) => Promise<string> = Native.changeProxy;
+const asyncTestDelay: (params: string) => Promise<string> = Native.asyncTestDelay;
+const getConnections: () => string = Native.getConnections;
+const closeConnections: () => boolean = Native.closeConnections;
+const closeConnection: (connectionId: string) => boolean = Native.closeConnection;
+const getExternalProviders: () => string = Native.getExternalProviders;
+const getVpnOptions: () => string = Native.getVpnOptions;
+const getVersion: () => string = Native.getVersion;
+const getMemory: () => Promise<string> = Native.getMemory;
+const getRequestList: () => string = Native.getRequestList;
+const clearRequestList: () => void = Native.clearRequestList;
+const updateDns: (dnsList: string) => Promise<void> = Native.updateDns;
+const startLog: (callback: (message: string, value: string) => void) => void = Native.startLog;
+const stopLog: () => void = Native.stopLog;
+
+console.info('[NativeBridge] NAPI 导出数量: ' + Object.keys(Native).length.toString());
 
 const TAG = 'ClashVpnAbility';
 const DEFAULT_TEST_URL = 'http://www.gstatic.com/generate_204';
@@ -99,6 +105,7 @@ function optionsSignature(state: OptionState): string {
 
 /** QueryProxyGroup 响应：ClashBox 内核返回裸代理表，这里包装出真实模式。 */
 interface ProxiesEnvelope {
+  matchTarget: string;
   proxies: Record<string, Object>;
   mode: string;
 }
@@ -331,6 +338,7 @@ class ClashVpnServiceImpl extends ClashVpnService {
   private loadedOptionsSig: string = '';
   /** 内核当前实际生效的代理模式，供 UI 展示，避免把默认值误当成真实值。 */
   private currentMode: string = '';
+  private matchTarget: string = '';
 
   constructor(context: common.Context) {
     super(context);
@@ -651,9 +659,10 @@ class ClashVpnServiceImpl extends ClashVpnService {
     try {
       const parsed = JSON.parse(raw) as Record<string, Object>;
       if (parsed['proxies'] !== undefined) {
-        return raw;
+        parsed['matchTarget'] = this.matchTarget;
+        return JSON.stringify(parsed);
       }
-      return JSON.stringify({ proxies: parsed, mode: this.currentMode || 'rule' } as ProxiesEnvelope);
+      return JSON.stringify({ proxies: parsed, matchTarget: this.matchTarget, mode: this.currentMode || 'rule' } as ProxiesEnvelope);
     } catch (error) {
       console.warn(TAG, '包装代理列表失败: ' + (error as Error).message);
       return raw;
@@ -884,7 +893,7 @@ class ClashVpnServiceImpl extends ClashVpnService {
 
     let rawConfig: Record<string, Object | undefined>;
     try {
-      rawConfig = parseYaml(yamlContent);
+      rawConfig = await parseConfigContentAsync(yamlContent);
     } catch (error) {
       // 不把 yaml 解析器原文带出去：它可能包含出错行中的节点 password/uuid/server。
       throw new Error(I18n.t('vpn_profile_yaml_parse_failed'));
@@ -945,9 +954,7 @@ class ClashVpnServiceImpl extends ClashVpnService {
     console.info(TAG, hasOwnDns
       ? '沿用配置自带 DNS，并补全 proxy-server-nameserver'
       : '配置未启用可用 DNS，已改用内置 DNS（fake-ip + 国内 DoH）');
-    if (rawConfig['sniffer'] === undefined || rawConfig['sniffer'] === null) {
-      rawConfig['sniffer'] = defaultSnifferConfig();
-    }
+    rawConfig['sniffer'] = normalizeSnifferConfig(rawConfig['sniffer']);
     // 关闭订阅自带的 DNS 监听端口：TUN 的 53 已在进程内劫持，
     // 这个端口只会在本机（甚至 Wi-Fi）上多开一个无需鉴权的解析器。
     const dnsConfig = rawConfig['dns'] as Record<string, Object | undefined> | undefined;
@@ -992,7 +999,7 @@ class ClashVpnServiceImpl extends ClashVpnService {
       this.monthlySwitchingProfile = true;
     }
     try {
-      return await this.applyLoadedConfig(encodedRequest, profileId, appliedMode, lap, changingProfile);
+      return await this.applyLoadedConfig(encodedRequest, profileId, appliedMode, lap, changingProfile, rawConfig['rules']);
     } finally {
       this.monthlySwitchingProfile = false;
       if (changingProfile) {
@@ -1002,7 +1009,7 @@ class ClashVpnServiceImpl extends ClashVpnService {
   }
 
   private async applyLoadedConfig(encodedRequest: string, profileId: string, appliedMode: string,
-    lap: (label: string) => void, changingProfile: boolean): Promise<string> {
+    lap: (label: string) => void, changingProfile: boolean, rules: Object | undefined): Promise<string> {
     const result: string = await updateConfig(encodedRequest);
     lap('nativeUpdate');
     // 两代内核的成功返回值不同：仓库内 shipped 版返回空串，用本仓库 Go 源码重编后返回
@@ -1028,6 +1035,15 @@ class ClashVpnServiceImpl extends ClashVpnService {
     }
     if (this.optionState.dns !== undefined) {
       await updateDns(this.optionState.dns);
+    }
+    this.matchTarget = '';
+    if (Array.isArray(rules)) {
+      for (const rule of rules as string[]) {
+        if (typeof rule === 'string' && /^\s*(MATCH|FINAL)\s*,/i.test(rule)) {
+          this.matchTarget = rule.split(',')[1].trim();
+          break;
+        }
+      }
     }
     this.currentMode = appliedMode;
     this.loadedProfileId = profileId;

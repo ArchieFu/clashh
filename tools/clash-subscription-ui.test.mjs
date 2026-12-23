@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import test from 'node:test';
 const read = name => readFileSync(new URL('../entry/src/main/ets/' + name, import.meta.url), 'utf8');
-const strip = source => stripTypeScriptTypes(source.replace(/^import[\s\S]*?;\n/gm, '').replace(/\bexport /g, ''));
+const strip = source => stripTypeScriptTypes(source.replace(/^import[\s\S]*?;\n/gm, '').replace(/^@Concurrent\s*$/gm, '').replace(/\bexport /g, ''));
 const profileType = {Remote:'remote'};
 const { inspectSubscriptionUrl } = new Function('I18n', strip(read('service/ProfileInput.ets')) + ';return {inspectSubscriptionUrl};')({t:k=>k});
 const {canAutomaticallyCheck,subscriptionRowKey} = new Function('ProfileType','inspectSubscriptionUrl',

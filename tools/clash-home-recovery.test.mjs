@@ -75,3 +75,26 @@ test('temporary contention only shows a toast, genuine connection failures keep 
   assert.deepEqual(calls,failed?[true,page.connectError,'stopped',false]:[true,reason,false]);
  }
 });
+
+test('cold start reserves the profile for recovery before starting a disconnected preview', async () => {
+  const source = home.slice(home.indexOf('  private async recoverIfNeeded('), from);
+  for (const connected of [false, true]) {
+    const events = [];
+    const page = {
+      vm: {refreshNow: async () => {}}, state: {connected: false}, active: true,
+      lastRecoveryAttempt: 0, appForeground: true, previewReady: false,
+      getUIContext: () => ({getHostContext: () => ({})}),
+      warmUpCoreInBackground: () => events.push('preview')
+    };
+    const recover = new Function('recoverVpnIfNeeded',
+      stripTypeScriptTypes('class Fixture { '+source+' }')+';return Fixture.prototype.recoverIfNeeded;')(
+      async () => {
+        assert.equal(page.previewReady, false);
+        events.push('recovery');
+        page.state.connected = connected;
+      });
+    await recover.call(page);
+    assert.equal(page.previewReady, true);
+    assert.deepEqual(events, connected ? ['recovery'] : ['recovery','preview']);
+  }
+});

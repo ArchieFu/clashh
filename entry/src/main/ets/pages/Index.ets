@@ -23,6 +23,9 @@ const DOCK_WIDTH = 228;
 const DOCK_ITEM_WIDTH = 66;
 const DOCK_MIN_ITEM_WIDTH = 44;
 
+// Register before either page binds the preference. Never opt in on upgrade.
+PersistentStorage.persistProp('ClashH.autoCheckExitIp', false);
+
 @Entry
 @Component
 struct Index {

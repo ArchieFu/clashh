@@ -18,6 +18,7 @@ import { notifyProxyModeChanged } from '../service/ProxyModeEvents';
 interface ProxiesResponse {
   proxies?: Record<string, Proxy>;
   mode?: string;
+  matchTarget?: string;
 }
 
 /** 延迟测速响应（内核返回 {"name":..,"value":..} 或 {"delay":..}，单位毫秒） */
@@ -590,6 +591,8 @@ export class ProxyViewModel {
   private client: ClashClient;
   private repository: ProfileRepository | null = null;
   private profileUid: string = '';
+  matchTarget: string = '';
+  get profileKey(): string { return this.profileUid; }
   private context: common.Context | null = null;
 
   /** 代理组列表 */
@@ -743,7 +746,7 @@ export class ProxyViewModel {
    */
   async setMode(mode: string): Promise<void> {
     const client = this.client;
-    await client.request(RpcMethod.SetOptionState, [JSON.stringify({ mode })]);
+    await client.request(RpcMethod.SetOptionState, [JSON.stringify({ mode })], 35000);
     // 内核已切换。作废切换前发出的列表查询，避免旧响应晚到覆盖新的 GLOBAL.now。
     const epoch = ++this.refreshEpoch;
     this.mode = mode;
@@ -1011,6 +1014,7 @@ export class ProxyViewModel {
     // 同时兼容两种结构，避免配置已经加载却被界面误判为空。
     const proxyMap = data.proxies ?? data as Record<string, Proxy>;
     this.proxies = proxyMap;
+    this.matchTarget = data.matchTarget ?? '';
     this.mode = data.mode ?? this.mode;
     this.groups = Object.values(proxyMap)
       .filter((proxy: Proxy) => isProxyGroup(proxy.type))

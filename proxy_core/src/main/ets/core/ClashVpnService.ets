@@ -18,7 +18,8 @@ import {
   RpcFrameDecoder,
   RpcFrameError,
   RpcFrameErrorCode,
-  RPC_MAX_FRAME_BYTES
+  RPC_MAX_FRAME_BYTES,
+  socketMessageBytes
 } from './RpcFraming';
 import { I18n } from '../common/I18n';
 import { RpcMethod, RpcRequest, RpcResult } from './RpcProtocol';
@@ -54,6 +55,8 @@ export abstract class ClashVpnService {
   private vpnRetirementFailed: boolean = false;
   /** 每条客户端连接的 framing 状态（clientId -> 状态）。 */
   private clientStates: Map<number, ClientFramingState> = new Map();
+  /** 同一 LocalSocket 的响应必须串行写入，避免异步 send 在大响应间交错。 */
+  private clientSendQueues: Map<number, Promise<void>> = new Map();
 
   protected constructor(context: common.Context) {
     this.context = context;
@@ -77,8 +80,18 @@ export abstract class ClashVpnService {
     this.clientStates.delete(clientId);
   }
 
-  /** 向客户端发送一帧响应（自动加 LF 分帧）。 */
+  /** 向客户端发送一帧响应（自动加 LF 分帧）；同一连接严格串行。 */
   async sendClient(client: socket.LocalSocketConnection, result: RpcResult): Promise<void> {
+    const previous: Promise<void> = this.clientSendQueues.get(client.clientId) ?? Promise.resolve();
+    const current: Promise<void> = previous.then(() => this.writeClient(client, result));
+    this.clientSendQueues.set(client.clientId, current);
+    await current;
+    if (this.clientSendQueues.get(client.clientId) === current) {
+      this.clientSendQueues.delete(client.clientId);
+    }
+  }
+
+  private async writeClient(client: socket.LocalSocketConnection, result: RpcResult): Promise<void> {
     try {
       let frame: ArrayBuffer = encodeFrame(result);
       if (frame.byteLength > RPC_MAX_FRAME_BYTES) {
@@ -107,7 +120,7 @@ export abstract class ClashVpnService {
     const state: ClientFramingState = this.clientStateOf(client.clientId);
     let batch: RpcFrameBatch;
     try {
-      batch = state.decoder.push(new Uint8Array(message.message));
+      batch = state.decoder.push(socketMessageBytes(message.message, message.size));
     } catch (error) {
       this.abortClient(client, error as RpcFrameError);
       return;

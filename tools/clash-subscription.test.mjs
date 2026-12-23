@@ -7,7 +7,7 @@ const leaseState={ token:0, next:1 };
 const tryAcquireProfileLease=()=>leaseState.token ? 0 : (leaseState.token=leaseState.next++);
 const ownsProfileLease=t=>t!==0&&leaseState.token===t;
 const releaseProfileLease=t=>{if(ownsProfileLease(t))leaseState.token=0};
-const leaseScope='const inspectConfigContent=v=>({valid:typeof v==="string"&&v.length>0&&v!=="bad"});const tryAcquireProfileLease=lease.tryAcquireProfileLease;const ownsProfileLease=lease.ownsProfileLease;const releaseProfileLease=lease.releaseProfileLease;';
+const leaseScope='const inspectConfigContentAsync=async v=>({valid:typeof v==="string"&&v.length>0&&v!=="bad"});const tryAcquireProfileLease=lease.tryAcquireProfileLease;const ownsProfileLease=lease.ownsProfileLease;const releaseProfileLease=lease.releaseProfileLease;';
 const lease={tryAcquireProfileLease,ownsProfileLease,releaseProfileLease};
 const policy=stripTypeScriptTypes(read('service/SubscriptionPolicy.ets').replace(/export /g,''));
 const {parseSubscriptionQuota,ProfileOperationQueue,shouldCheckSubscription}=new Function(policy+';return {parseSubscriptionQuota,ProfileOperationQueue,shouldCheckSubscription}')();

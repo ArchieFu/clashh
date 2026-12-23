@@ -6,6 +6,8 @@ import { HomeViewModel, HomeState } from '../viewmodel/HomeViewModel';
 import { EdgeToEdgeScroll, ScrollInsets } from '../common/EdgeToEdgeScroll';
 import { immersiveRootTitle, ROOT_TITLE_HEIGHT } from '../common/ImmersiveDestinationTitle';
 import { BreakpointFunction2D } from '../common/breakpoint/BreakPointSystem2D';
+import { ExitChecker, ExitCheckState } from '../service/ExitIp';
+import { IpCheck } from '../components/IpCheck';
 import { HomeProxySection } from '../components/HomeProxySection';
 import { ProfileMonthlyTrafficSection } from '../components/ProfileMonthlyTrafficCard';
 import { common } from '@kit.AbilityKit';
@@ -53,6 +55,12 @@ export struct HomePage {
     this.traffic = value;
   };
 
+  @State private routeExit: string = '';
+  @State private routeMode: string = 'rule';
+  private routeKey: string = '';
+  @StorageProp('ClashH.autoCheckExitIp') @Watch('onAutoCheckChanged') autoCheckExitIp: boolean = false;
+  private checker: ExitChecker = new ExitChecker();
+  @State private ipResult: ExitCheckState = new ExitCheckState();
   private vm: HomeViewModel = new HomeViewModel();
   /** 普通核对只在后台执行，只有实际重连才占用连接按钮。 */
   private recoveryCheckInFlight: boolean = false;
@@ -60,6 +68,8 @@ export struct HomePage {
   private proxyModeRefreshPending: boolean = false;
   @State private reconnecting: boolean = false;
   @State private connectError: string = '';
+  // Cold-start recovery must get the profile lease before any preview load.
+  @State private previewReady: boolean = false;
   private warmUpStarted: boolean = false;
   private lastRecoveryAttempt: number = 0;
   @State state: HomeState = {
@@ -70,7 +80,9 @@ export struct HomePage {
   };
 
   aboutToAppear(): void {
+    this.checker.onChange = (result: ExitCheckState) => { this.ipResult = result; };
     this.vm.onStateChange = (s: HomeState) => {
+      if (s.connected !== this.state.connected) this.checker.reset();
       // 错误属于发起连接时的配置；删除/切换后不能继续显示旧配置的失败。
       if (s.connected || s.currentProfile !== this.state.currentProfile || s.currentProfile.length === 0) this.connectError = '';
       this.state = {
@@ -86,7 +98,6 @@ export struct HomePage {
     }
     if (this.appForeground) {
       this.recoverIfNeeded();
-      this.warmUpCoreInBackground();
     }
   }
 
@@ -117,7 +128,7 @@ export struct HomePage {
       this.startVisibleUpdates();
       this.refreshProxyModeDisplay();
       this.recoverIfNeeded();
-      this.refreshWarmUp();
+      if (this.previewReady) this.refreshWarmUp();
     } else {
       this.stopVisibleUpdates();
     }
@@ -136,7 +147,12 @@ export struct HomePage {
     this.warmUpCoreInBackground();
   }
 
+  private onAutoCheckChanged(): void {
+    if (!this.autoCheckExitIp) this.checker.reset();
+  }
+
   aboutToDisappear(): void {
+    this.checker.reset();
     this.stopVisibleUpdates();
   }
 
@@ -223,6 +239,10 @@ export struct HomePage {
       console.error('[HomePage] 自动恢复检查失败: ' + (error as Error).message);
     } finally {
       this.recoveryCheckInFlight = false;
+      if (!this.previewReady && this.appForeground) {
+        this.previewReady = true;
+        if (!this.state.connected && !this.state.connecting && this.active) this.warmUpCoreInBackground();
+      }
     }
   }
 
@@ -380,9 +400,21 @@ export struct HomePage {
   private HomeRoot() {
     Stack({ alignContent: Alignment.Top }) {
       HomeProxySection({
-        active: this.active && this.appForeground,
+        active: this.active && this.appForeground && this.previewReady,
         currentProfile: this.state.currentProfile,
         onGoConfig: () => this.onGoConfig(),
+        onSelected: () => {
+          if (this.state.connected && !this.state.connecting && !this.reconnecting) {
+            this.checker.onNodeChanged(this.autoCheckExitIp, I18n.t('ip_lang') === 'en');
+          }
+        },
+        onRoute: (exit: string, mode: string, key: string) => {
+          if (this.routeKey !== key) this.checker.reset();
+          backgroundKeeper.setExit(exit);
+          this.routeExit = exit;
+          this.routeMode = mode;
+          this.routeKey = key;
+        },
         overview: () => { this.HomeOverview(); },
         contentWidth: PageWidth(this.widthBp, this.heightBp),
         topInset: ROOT_TITLE_HEIGHT + this.scrollInsets.top + 8,
@@ -400,7 +432,7 @@ export struct HomePage {
       // 连接控制卡片（按钮 + 状态）
       Row() {
         Column({ space: 4 }) {
-          Text(this.state.connected ? (this.state.currentNode || $r('app.string.home_connected')) :
+          Text(this.state.connected ? (this.routeExit || $r('app.string.home_connected')) :
             (this.state.currentProfile || $r('app.string.home_no_profile'))).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           Text(this.connectionStatus()).fontSize(11).fontColor($r('sys.color.font_secondary'))
           if (!this.state.connected && !this.state.connecting && this.connectError.length > 0) {
@@ -433,6 +465,8 @@ export struct HomePage {
           .backgroundColor($r('sys.color.comp_background_primary')).borderRadius(16)
       }
 
+      IpCheck({ mode: this.routeMode, result: this.ipResult,
+        check: (backup: boolean) => { void this.checker.run(backup, I18n.t('ip_lang') === 'en'); } })
       this.TrafficCard()
 
     }.width('100%')

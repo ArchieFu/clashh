@@ -4,14 +4,14 @@ import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 import test from 'node:test';
 const read = name => readFileSync(new URL('../entry/src/main/ets/'+name,import.meta.url),'utf8');
-const strip = s=>stripTypeScriptTypes(s.replace(/^import[\s\S]*?;\n/gm,'').replace(/\bexport /g,''));
+const strip = s=>stripTypeScriptTypes(s.replace(/^import[\s\S]*?;\n/gm,'').replace(/^@Concurrent\s*$/gm, '').replace(/\bexport /g,''));
 const run=(file,names,bindings={})=>new Function(...Object.keys(bindings),strip(read(file))+';return {'+names.join(',')+'};')(...Object.values(bindings));
 const I18n={t:(key,...args)=>key==='share_generated_comment'?'# Synthetic fixture':key==='share_group_name'?'Fixture':key+args.join(',')};
 const util={TextDecoder:{create:()=>({decodeToString:value=>new TextDecoder().decode(value)})}};
 // 此批专测节点链接转 YAML 和响应分类；JSON 是 YAML 子集，格式验证边界在测试中只接收 JSON。
 // 不依赖本机 oh_modules，保持 CI 可复现；真实 YAML 库/内核加载由 ArkTS 构建与设备验收覆盖。
 const parseYaml=JSON.parse;
-const input=run('service/ProfileInput.ets',['inspectSubscriptionUrl','inspectConfigContent','subscriptionResponseIssue','checkDownloadSize','parseContentLength'],{I18n,parseYaml});
+const input=run('service/ProfileInput.ets',['inspectSubscriptionUrl','inspectConfigContent','inspectConfigContentAsync','subscriptionResponseIssue','checkDownloadSize','parseContentLength'],{I18n,parseYaml,taskpool:{execute:async(fn,...args)=>fn(...args)}});
 const model=run('service/ShareLinkModel.ets',['shareGroupName','JsonNode','NameRegistry','SHARE_SCHEMES','decodeBase64Text','isTruthy','parseQuery','parseShareLink','quote','safeDecode','splitAlpn','toPort'],{I18n,util});
 const parser=run('service/ShareLinkParser.ets',['convertShareLinks','isShareLinkPayload'],{I18n,...model});
 const {ProfileOperationQueue,parseSubscriptionQuota}=run('service/SubscriptionPolicy.ets',['ProfileOperationQueue','parseSubscriptionQuota']);

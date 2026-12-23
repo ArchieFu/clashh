@@ -15,7 +15,7 @@ import { common, WantAgent, wantAgent } from '@kit.AbilityKit';
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
 import { notificationManager } from '@kit.NotificationKit';
 import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
-import { I18n } from 'proxy_core';
+import { I18n, ClashClient, ClashClientState, RpcMethod } from 'proxy_core';
 
 const TAG = '[BackgroundKeeper]';
 
@@ -32,7 +32,28 @@ const NOTICE_REFRESH_INTERVAL_MS = 8 * 60 * 1000;
 /** 长时任务取消观察者：id / reason 为 ContinuousTaskCancelInfo 的官方字段。 */
 export type CancelObserver = (id: number, reason: number, detailedReason: number) => void;
 
+interface NoticeTraffic {
+  up: number;
+  down: number;
+}
+
+function noticeRate(value: number): string {
+  if (!Number.isFinite(value) || value < 0) return '—';
+  if (value < 1024) return String(Math.round(value)) + ' B/s';
+  if (value < 1048576) return (value / 1024).toFixed(1) + ' KB/s';
+  return (value / 1048576).toFixed(1) + ' MB/s';
+}
+
 class BackgroundKeeper {
+  private exit: string = '';
+  private lastNotice: string = '';
+  private lastPublished: number = 0;
+  private updating: boolean = false;
+
+  setExit(name: string): void {
+    this.exit = name.replace(/[\r\n\t]/g, ' ').trim().slice(0, 48);
+  }
+
   private active: boolean = false;
   private pending: boolean = false;
   private cancelRegistered: boolean = false;
@@ -217,17 +238,20 @@ class BackgroundKeeper {
    * 且 dataTransfer 需要配 downloadTemplate 模板。
    * 任何一步失败（常见 202 系统 API 权限校验失败）都只是不生效，保活照旧。
    */
-  private async tryCustomNotice(): Promise<void> {
+  private async tryCustomNotice(rates: string = ''): Promise<void> {
     if (this.notificationId < 0) {
       return;
     }
     try {
+      const title = this.exit ? 'ClashH · ' + this.exit : I18n.t('live_notice_title');
+      const text = rates || I18n.t('live_notice_text');
+      if (this.lastNotice === title + text && Date.now() - this.lastPublished < NOTICE_REFRESH_INTERVAL_MS) return;
       // downloadTemplate 会把 data.fileName 直接渲染成正文那行，
       // 留 senTemplate 会显示成「senTemplate」，所以这里换成正常文案。
       // 标题取 systemLiveView.title，副标题由 downloadTemplate 渲染 data.fileName。
       const data: Record<string, Object> = {
-        'title': I18n.t('live_notice_title'),
-        'fileName': I18n.t('live_notice_text'),
+        'title': title,
+        'fileName': text,
         'progressValue': 0
       };
       const request: notificationManager.NotificationRequest = {
@@ -236,8 +260,8 @@ class BackgroundKeeper {
           notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_SYSTEM_LIVE_VIEW,
           systemLiveView: {
             typeCode: 8,
-            title: I18n.t('live_notice_title'),
-            text: I18n.t('live_notice_text')
+            title: title,
+            text: text
           }
         },
         notificationSlotType: notificationManager.SlotType.LIVE_VIEW,
@@ -249,27 +273,48 @@ class BackgroundKeeper {
       };
       await notificationManager.publish(request);
       this.customNotice = true;
-      console.info(TAG, '长时任务通知已替换为自定义实况窗');
+      this.lastPublished = Date.now();
+      this.lastNotice = title + text;
     } catch (error) {
       const err = error as BusinessError;
+      this.lastPublished = Date.now();
       this.customNotice = false;
       console.warn(TAG, `自定义长时任务通知失败(code=${err.code})，保留系统默认通知`);
     }
   }
 
-  /** 定期刷新实况窗，保证 10 分钟内至少更新一次进度。 */
+  private async refreshRates(): Promise<void> {
+    if (!this.active || this.notificationId < 0 || this.updating) return;
+    if (!this.customNotice && Date.now() - this.lastPublished < 60000) return;
+    const id = this.notificationId;
+    this.updating = true;
+    try {
+      let rates = '';
+      const client = ClashClient.getInstance();
+      if (client.getState() === ClashClientState.Connected) {
+        try {
+          const raw = await client.request(RpcMethod.QueryTrafficNow, [], 2000);
+          const sample = JSON.parse(raw) as NoticeTraffic;
+          rates = '↑ ' + noticeRate(sample.up) + '    ↓ ' + noticeRate(sample.down);
+        } catch (_) {
+          // Never replace a failed sample with a fabricated zero rate.
+        }
+      }
+      if (this.active && this.notificationId === id) await this.tryCustomNotice(rates);
+    } finally {
+      this.updating = false;
+    }
+  }
+
   private startNoticeTimer(): void {
     this.stopNoticeTimer();
-    this.noticeTimer = setInterval(() => {
-      if (!this.active || this.notificationId < 0) {
-        return;
-      }
-      console.info(TAG, '定期刷新实况窗（避免 10 分钟无进度被取消）custom=' + this.customNotice);
-      void this.tryCustomNotice();
-    }, NOTICE_REFRESH_INTERVAL_MS);
+    if (this.notificationId < 0) return;
+    void this.refreshRates();
+    this.noticeTimer = setInterval(() => { void this.refreshRates(); }, 3000);
   }
 
   private stopNoticeTimer(): void {
+    this.lastNotice = '';
     if (this.noticeTimer >= 0) {
       clearInterval(this.noticeTimer);
       this.noticeTimer = -1;

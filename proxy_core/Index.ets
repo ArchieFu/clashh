@@ -2,7 +2,7 @@
 export { ClashClient, ClashClientState } from './src/main/ets/core/ClashClient';
 export { RpcMethod, RpcRequest, RpcResult } from './src/main/ets/core/RpcProtocol';
 export {
-  encodeFrame, RpcFrameDecoder, RpcFrameError, RpcFrameErrorCode, RpcFrameBatch,
+  encodeFrame, socketMessageBytes, RpcFrameDecoder, RpcFrameError, RpcFrameErrorCode, RpcFrameBatch,
   RPC_FRAME_DELIMITER, RPC_MAX_FRAME_BYTES, RPC_MAX_BUFFER_BYTES
 } from './src/main/ets/core/RpcFraming';
 export { SocketProxyService } from './src/main/ets/core/SocketProxyService';

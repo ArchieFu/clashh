@@ -18,7 +18,7 @@ export default function proxyCoreContractTest() {
 
     it('usesSingleLfFrameDelimiter', 0, () => {
       expect(RPC_FRAME_DELIMITER).assertEqual(0x0A);
-      expect(RPC_MAX_FRAME_BYTES).assertEqual(1024 * 1024);
+      expect(RPC_MAX_FRAME_BYTES).assertEqual(8 * 1024 * 1024);
     });
   });
   trafficStatsTest();

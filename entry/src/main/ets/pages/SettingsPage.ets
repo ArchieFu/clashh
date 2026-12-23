@@ -86,6 +86,8 @@ const SETTINGS_COPY_KEYS: string[] = [
   'settings_group_about',
   'settings_item_language',
   'settings_item_theme',
+  'ip_auto',
+  'ip_auto_hint',
   'settings_item_dns',
   'settings_item_port',
   'settings_item_domestic',
@@ -132,6 +134,7 @@ export struct SettingsPage {
   @State dnsInput: string = '';
   @State portInput: string = '';
 
+  @StorageLink('ClashH.autoCheckExitIp') autoCheckExitIp: boolean = false;
   private store: preferences.Preferences | null = null;
   private savingEditor: boolean = false;
   private client: ClashClient = ClashClient.getInstance();
@@ -539,6 +542,16 @@ export struct SettingsPage {
             Column({ space: 6 }) {
               this.GroupTitle('settings_group_advanced')
               Column({ space: 0 }) {
+                Row({ space: 12 }) {
+                  Column({ space: 4 }) {
+                    Text(this.pageText('ip_auto')).fontSize(15).fontColor($r('sys.color.font_primary'))
+                    Text(this.pageText('ip_auto_hint')).fontSize(12).fontColor($r('sys.color.font_secondary'))
+                  }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+                  Toggle({ type: ToggleType.Switch, isOn: this.autoCheckExitIp })
+                    .accessibilityText(this.pageText('ip_auto'))
+                    .onChange((enabled: boolean) => { this.autoCheckExitIp = enabled; })
+                }.width('100%').padding(14)
+                Divider().color($r('sys.color.comp_divider')).margin({ left: 16, right: 16 })
                 this.SettingRow($r('sys.symbol.wifi_router_fill'), 'settings_item_dns', 'dns')
                 this.SettingRow($r('sys.symbol.connection'), 'settings_item_port', 'port')
                 this.SettingRow($r('sys.symbol.network_acceleration'), 'settings_item_domestic', 'domestic')

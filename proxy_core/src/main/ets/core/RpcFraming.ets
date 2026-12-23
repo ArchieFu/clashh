@@ -32,6 +32,12 @@ export const RPC_MAX_FRAME_BYTES: number = 8 * 1024 * 1024;
 /** 单连接未分帧字节上限（16 MiB）：迟迟收不到分隔符时防止无限缓冲。 */
 export const RPC_MAX_BUFFER_BYTES: number = 16 * 1024 * 1024;
 
+/** LocalSocket 的 ArrayBuffer 可能大于有效数据；只读取平台给出的 size 字节。 */
+export function socketMessageBytes(message: ArrayBuffer, size: number): Uint8Array {
+  const validLength: number = Math.max(0, Math.min(size, message.byteLength));
+  return new Uint8Array(message, 0, validLength);
+}
+
 /** 分帧协议错误码。 */
 export enum RpcFrameErrorCode {
   /** 单帧超过 RPC_MAX_FRAME_BYTES，或收满缓冲仍无分隔符。 */
