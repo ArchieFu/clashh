@@ -12,6 +12,7 @@ import { ProfileRepository, ProfileStoreData } from '../service/ProfileRepositor
 import { ensureCoreProfile } from '../service/CoreSession';
 import { waitForPreviewReadLease, releaseProfileLease } from '../service/ProfileOperationLease';
 import { saveRuntimeMode } from '../service/RuntimeSettings';
+import { notifyProxyModeChanged } from '../service/ProxyModeEvents';
 
 /** /proxies 响应结构 */
 interface ProxiesResponse {
@@ -738,21 +739,40 @@ export class ProxyViewModel {
       message === I18n.t('rpc_request_timeout', RpcMethod[RpcMethod.QueryProxyGroup]);
   }
 
-  /** 切换 mihomo 运行模式。 */
+  /**
+   * 切换 mihomo 运行模式。
+   * 失败语义：内核拒绝（例如全局模式没有可用出口）时抛错，且不改本地 mode、不保存选择；
+   * 切换成功后的列表刷新与持久化是 best-effort，失败只记录告警，不能误报“切换失败”。
+   */
   async setMode(mode: string): Promise<void> {
+    const client = this.client;
+    await client.request(RpcMethod.SetOptionState, [JSON.stringify({ mode })], 35000);
+    // 内核已切换。作废切换前发出的列表查询，避免旧响应晚到覆盖新的 GLOBAL.now。
+    const epoch = ++this.refreshEpoch;
+    this.mode = mode;
+    this.loading = false;
+    this.waitingForCore = false;
+    this.error = '';
+    this.notify();
     try {
-      await this.client.request(RpcMethod.SetOptionState, [JSON.stringify({ mode })], 35000);
-      this.mode = mode;
+      // 不能只改模式标签：立即读取内核实际的 GLOBAL 选择并更新代理组。
+      await this.queryGroups(epoch, client);
+    } catch (error) {
+      console.warn('[ProxyViewModel] 模式切换后刷新代理组失败: ' + (error as Error).message);
+    }
+    // 先公布已确认的新模式和刷新后的真实 GLOBAL.now，再写偏好；落盘慢或失败不能拖住出口显示刷新。
+    notifyProxyModeChanged();
+    try {
       // 持久化，避免重启后回到配置文件里的模式。
       if (this.context) {
         await saveRuntimeMode(this.context, mode);
       } else {
         console.warn('[ProxyViewModel] context 未就绪，模式切换未持久化，重启后将回到旧模式');
       }
-      this.notify();
     } catch (error) {
-      console.error('[ProxyViewModel] 模式切换失败:', (error as Error).message);
+      console.warn('[ProxyViewModel] 模式持久化失败（内核已切换）: ' + (error as Error).message);
     }
+    this.notify();
   }
 
   /**

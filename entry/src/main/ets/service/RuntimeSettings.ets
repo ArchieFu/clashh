@@ -46,7 +46,12 @@ export async function saveRuntimeMode(context: common.Context, mode: string): Pr
   if (normalized.length === 0) {
     return;
   }
-  const store = await preferences.getPreferences(context, { name: STORE_NAME });
-  await store.put('mode', normalized);
-  await store.flush();
+  try {
+    const store = await preferences.getPreferences(context, { name: STORE_NAME });
+    await store.put('mode', normalized);
+    await store.flush();
+  } catch (error) {
+    // 上层负责提示/回滚，保留原始异常，不能将失败当成成功。
+    throw error as Error;
+  }
 }

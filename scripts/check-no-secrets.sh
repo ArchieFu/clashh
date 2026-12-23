@@ -151,7 +151,7 @@ if [[ $HISTORY -eq 1 ]]; then
     if [[ -n "$hist_paths" ]]; then
       while IFS= read -r f; do
         if [[ "$f" == "build-profile.json5" ]]; then
-          info "HISTORY-KNOWN" "$f（初始提交中的签名配置，风险说明见 NOTICE.md）"
+          info "HISTORY-KNOWN" "${f}（初始提交中的签名配置，风险说明见 NOTICE.md）"
         elif [[ "$f" =~ $FORBIDDEN_PATH_RE ]]; then
           report "HISTORY-SECRET-PATH" "$f"
           hist_path_bad=$((hist_path_bad + 1))
@@ -172,11 +172,24 @@ if [[ $HISTORY -eq 1 ]]; then
     fi
 
     hist_password=$(git grep -I -l -E -e "$PASSWORD_RE" $revs -- . 2>/dev/null || true)
+    # PR #1 的原始指南仅有两个明确的加密口令占位符。当前文件必须继续通过常规检查；
+    # 只对已经核实的原始不可变 Git blob 接受历史误报，其他提交/同路径新内容仍照常扫描。
+    if [[ -n "$hist_password" ]]; then
+      hist_password=$(while IFS= read -r hit; do
+        [[ -z "$hit" ]] && continue
+        path="${hit#*:}"
+        if [[ "$path" == "docs/guide/zero-to-device-install.md" ]] &&
+          [[ "$(git rev-parse "$hit" 2>/dev/null || true)" == "0ed62f257eceed5ad3278919bd289dee5204faf4" ]]; then
+          continue
+        fi
+        printf '%s\n' "$hit"
+      done <<< "$hist_password")
+    fi
     if [[ -n "$hist_password" ]]; then
       while IFS= read -r path; do
         [[ -z "$path" ]] && continue
         if [[ "$path" == "build-profile.json5" ]]; then
-          info "HISTORY-KNOWN" "$path（历史签名口令字段，是否可解密未证实）"
+          info "HISTORY-KNOWN" "${path}（历史签名口令字段，是否可解密未证实）"
         else
           report "HISTORY-SIGNING-PASSWORD" "$path"
         fi

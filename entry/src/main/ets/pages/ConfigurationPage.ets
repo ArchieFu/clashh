@@ -25,7 +25,7 @@ import { isWidePhoneBreakpoint } from '../common/breakpoint/BreakPointSystem2D';
 // 编辑、更新与置顶采用 API 26 原生交互材质；删除保留明确红色，不以半透明冲淡风险。
 function profileSwipeMaterial(danger: boolean): SystemUiMaterial | undefined {
   if (danger) return undefined;
-  if (deviceInfo.sdkApiVersion >= 26 && deviceInfo.apiAvailable('26.0.0')) {
+  if (deviceInfo.apiAvailable('26.0.0')) {
     try {
       if (uiMaterial.isImmersiveMaterialSupported()) {
         return new uiMaterial.ImmersiveMaterial({ style: uiMaterial.ImmersiveStyle.ULTRA_THIN,
@@ -54,7 +54,7 @@ export struct ConfigurationPage {
   private swipeBusy: boolean = false;
   private client: ClashClient = ClashClient.getInstance();
   private pathStack: NavPathStack = new NavPathStack();
-  private onDestinationVisibilityChanged: (visible: boolean) => void = () => {};
+  onDestinationVisibilityChanged: (visible: boolean) => void = () => {};
   @StorageLink('ClashH.profileChangeEpoch') @Watch('onProfileChanged') profileChangeEpoch: number = 0;
   @StorageLink('ClashH.appForeground') @Watch('onForegroundChanged') appForeground: boolean = true;
   @State automaticChanging: boolean = false;
@@ -856,14 +856,24 @@ export struct ConfigurationPage {
   private ProfileSwipeButton(icon: Resource, label: Resource, danger: boolean, pinAccent: boolean,
     enabled: boolean, action: () => void) {
     Column({ space: 4 }) {
-      Button() {
-        SymbolGlyph(icon).fontSize(19)
-          .fontColor([danger ? Color.White : pinAccent ? $r('app.color.brand') : $r('sys.color.font_primary')])
+      if (deviceInfo.apiAvailable('26.0.0')) {
+        Button() {
+          SymbolGlyph(icon).fontSize(19)
+            .fontColor([danger ? Color.White : pinAccent ? $r('app.color.brand') : $r('sys.color.font_primary')])
+        }
+        .width(44).height(44).type(ButtonType.Circle)
+        .backgroundColor(danger ? $r('app.color.error') : $r('app.color.button_container_background'))
+        .systemMaterial(profileSwipeMaterial(danger))
+        .enabled(enabled).onClick(action).accessibilityText(label)
+      } else {
+        Button() {
+          SymbolGlyph(icon).fontSize(19)
+            .fontColor([danger ? Color.White : pinAccent ? $r('app.color.brand') : $r('sys.color.font_primary')])
+        }
+        .width(44).height(44).type(ButtonType.Circle)
+        .backgroundColor(danger ? $r('app.color.error') : $r('app.color.button_container_background'))
+        .enabled(enabled).onClick(action).accessibilityText(label)
       }
-      .width(44).height(44).type(ButtonType.Circle)
-      .backgroundColor(danger ? $r('app.color.error') : $r('app.color.button_container_background'))
-      .systemMaterial(profileSwipeMaterial(danger))
-      .enabled(enabled).onClick(action).accessibilityText(label)
       Text(label).fontSize(10).fontColor($r('sys.color.font_secondary')).maxLines(1)
     }.width(52).justifyContent(FlexAlign.Center).opacity(enabled ? 1 : 0.4)
   }

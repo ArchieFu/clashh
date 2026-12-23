@@ -25,6 +25,7 @@ const columns = [
     links: [
       { label: 'GNU GPL v3.0', href: DOCS.license },
       { label: '第三方组件与修改说明', href: DOCS.notice },
+      { label: '隐私政策 / Privacy Policy', href: '/privacy.html' },
     ],
   },
 ];

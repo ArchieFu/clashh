@@ -1108,6 +1108,14 @@
       "value": "订阅地址缺少主机名"
     },
     {
+      "name": "global_exit_unavailable",
+      "value": "没有可用的出口节点，已保留当前模式"
+    },
+    {
+      "name": "global_saved_exit_unavailable",
+      "value": "已保存的全局出口节点不可用，请重新选择节点"
+    },
+    {
       "name": "proxy_load_failed",
       "value": "配置加载失败：%s"
     },

@@ -67,17 +67,6 @@ export struct HomeProxySection {
   @State mode: string = 'rule';
   @State private switching: boolean = false;
 
-  private async switchMode(mode: string): Promise<void> {
-    if (this.switching || mode === this.mode) return;
-    this.switching = true;
-    try {
-      await this.vm.setMode(mode);
-      if (this.active) this.refresh();
-    } finally {
-      this.switching = false;
-    }
-  }
-
   aboutToAppear(): void {
     this.vm.onChange = () => {
       this.syncViewState();
@@ -177,6 +166,19 @@ export struct HomeProxySection {
       this.toast(I18n.t('proxy_selected', proxyName));
     } catch (error) {
       this.toast(I18n.t('proxy_switch_failed', (error as Error).message));
+    }
+  }
+
+  /** 失败必须提示并保留原模式；成功由内核确认后再通知首页刷新真实出口。 */
+  private async setMode(mode: string): Promise<void> {
+    if (this.switching || mode === this.mode) return;
+    this.switching = true;
+    try {
+      await this.vm.setMode(mode);
+    } catch (error) {
+      this.toast(I18n.t('proxy_switch_failed', (error as Error).message));
+    } finally {
+      this.switching = false;
     }
   }
 
@@ -380,7 +382,7 @@ export struct HomeProxySection {
           .backgroundColor(this.mode === mode ? $r('app.color.brand') : $r('sys.color.comp_background_primary'))
           .accessibilityChecked(this.mode === mode)
           .enabled(!this.switching && this.hasProfile && this.active)
-          .onClick(() => { void this.switchMode(mode); })
+          .onClick(() => { this.setMode(mode); })
       }, (m: string) => m)
     }
     .width('100%')

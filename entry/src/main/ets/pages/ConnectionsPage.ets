@@ -258,7 +258,7 @@ export struct ConnectionsPage {
   async copyReport(): Promise<void> {
     if (!this.reportPreview) return;
     try {
-      await pasteboard.getSystemPasteboard().setData(pasteboard.createPlainTextData(this.reportPreview));
+      await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, this.reportPreview));
       this.toast($r('app.string.diag_copy_ok'));
     } catch (_) {
       this.toast(I18n.t('experience_export_failed'));

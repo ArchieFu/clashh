@@ -39,6 +39,7 @@ export struct HomePage {
   @StorageLink('ClashH.foregroundEpoch') @Watch('onForegroundEpoch') foregroundEpoch: number = 0;
   @StorageLink('ClashH.appForeground') @Watch('onAppForegroundChanged') appForeground: boolean = true;
   @StorageLink('ClashH.profileChangeEpoch') @Watch('onProfileChanged') profileChangeEpoch: number = 0;
+  @StorageLink('ClashH.proxyModeEpoch') @Watch('onProxyModeChanged') proxyModeEpoch: number = 0;
   @StorageLink('ClashH.networkLossEpoch') @Watch('onNetworkLoss') networkLossEpoch: number = 0;
   @Prop @Watch('onActiveChanged') active: boolean = true;
   @State private scrollInsets: ScrollInsets = { top: 0, bottom: 0 };
@@ -46,7 +47,7 @@ export struct HomePage {
   @Prop dockClearance: number = 0;
   private readonly rootTitle: NavigationTitleOptions = immersiveRootTitle();
   /** 跳配置页（无配置 CTA / 订阅行用），由 Index 传入并切换 Tab。 */
-  private onGoConfig: () => void = () => {};
+  onGoConfig: () => void = () => {};
 
   private readonly trafficService: TrafficSessionService = TrafficSessionService.getInstance();
   @State private traffic: SessionTrafficState = this.trafficService.currentState();
@@ -62,6 +63,8 @@ export struct HomePage {
   private vm: HomeViewModel = new HomeViewModel();
   /** 普通核对只在后台执行，只有实际重连才占用连接按钮。 */
   private recoveryCheckInFlight: boolean = false;
+  /** 模式在首页不可见时切换过：回到可见状态后必须强制对齐真实出口。 */
+  private proxyModeRefreshPending: boolean = false;
   @State private reconnecting: boolean = false;
   @State private connectError: string = '';
   // Cold-start recovery must get the profile lease before any preview load.
@@ -122,6 +125,7 @@ export struct HomePage {
   onActiveChanged(): void {
     if (this.active && this.appForeground) {
       this.startVisibleUpdates();
+      this.refreshProxyModeDisplay();
       this.recoverIfNeeded();
       if (this.previewReady) this.refreshWarmUp();
     } else {
@@ -163,6 +167,23 @@ export struct HomePage {
     if (this.active && this.appForeground) void this.vm.refreshNow();
   }
 
+  /** 模式切换成功后立即刷新真实出口与卡片；页面不可见时留到恢复可见再强制刷新。 */
+  onProxyModeChanged(): void {
+    this.proxyModeRefreshPending = true;
+    this.refreshProxyModeDisplay();
+  }
+
+  private refreshProxyModeDisplay(): void {
+    if (!this.proxyModeRefreshPending || !this.active || !this.appForeground) {
+      return;
+    }
+    this.proxyModeRefreshPending = false;
+    // refreshNow 绕过节流，不沿用切换前缓存的出口名。
+    void this.vm.refreshNow();
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    void refreshAllCards(context, false);
+  }
+
   onForegroundEpoch(): void {
     if (this.appForeground) {
       this.recoverIfNeeded();
@@ -173,6 +194,7 @@ export struct HomePage {
     if (this.appForeground) {
       if (this.active) {
         this.startVisibleUpdates();
+        this.refreshProxyModeDisplay();
       }
       this.recoverIfNeeded();
     } else {

@@ -339,6 +339,8 @@ export class VpnControlService {
       }
       stopLap('done');
       return { warnings, confirmed, forced };
+    } catch (error) {
+      throw error as Error;
     } finally {
       connectGate.finishRelease();
     }

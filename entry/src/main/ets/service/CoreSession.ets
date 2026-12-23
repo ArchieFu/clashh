@@ -87,6 +87,8 @@ async function startPreview(client: ClashClient, context: common.UIAbilityContex
     };
     await vpnExtension.startVpnExtensionAbility(want);
     await connectCore(client, context);
+  } catch (error) {
+    throw error as Error;
   } finally {
     previewStart = null;
   }

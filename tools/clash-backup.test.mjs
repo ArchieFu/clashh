@@ -53,7 +53,23 @@ const framework = {
  }; }
 };
 const nativeUtil={TextEncoder:class{encodeInto(s){return new TextEncoder().encode(s);}}};
-const cryptoApi=new Function('cryptoFramework','util',formatCode+'\n'+stripTypeScriptTypes(cryptoSource)+'\nreturn {sealBackup,openBackup};')(framework,nativeUtil);
+function createCryptoApi(canIUse=()=>true, nativeFramework=framework) {
+ return new Function('cryptoFramework','util','canIUse',formatCode+'\n'+stripTypeScriptTypes(cryptoSource)+'\nreturn {sealBackup,openBackup};')(nativeFramework,nativeUtil,canIUse);
+}
+const cryptoApi=createCryptoApi();
+test('missing crypto capabilities fail closed before random generation or crypto invocation', async()=>{
+ const original=new Uint8Array([1,2,3]);
+ const password='strong-test-password';
+ const sealed=await cryptoApi.sealBackup(original,password);
+ for(const name of ['Kdf','Key.SymKey','Cipher','Rand']){
+  const blocked=createCryptoApi(cap=>!cap.endsWith('.'+name),new Proxy(framework,{get(){throw new Error('crypto must not be called');}}));
+  await assert.rejects(()=>blocked.sealBackup(original,password),/backup_crypto_unsupported/);
+  if(name!=='Rand') await assert.rejects(()=>blocked.openBackup(sealed,password),/backup_auth_failed/);
+ }
+ // Opening an existing backup does not require a fresh random-number generator.
+ const noRandom=createCryptoApi(cap=>!cap.endsWith('.Rand'));
+ assert.deepEqual(await noRandom.openBackup(sealed,password),original);
+});
 test('production crypto roundtrip, wrong password and tampered AAD/cipher/tag fail closed', async()=>{
  const original=new TextEncoder().encode(JSON.stringify({secret:'synthetic-offline-node',list:['a','b']}));
  const sealed=await cryptoApi.sealBackup(original,'strong-test-password');

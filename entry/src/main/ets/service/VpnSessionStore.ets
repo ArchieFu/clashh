@@ -53,9 +53,15 @@ export class VpnSessionStore {
         }
         await fileIo.rename(tempPath, this.path);
       }
+    } catch (error) {
+      throw error as Error;
     } finally {
       if (file) {
-        await fileIo.close(file);
+        try {
+          await fileIo.close(file);
+        } catch (error) {
+          throw error as Error;
+        }
       }
     }
   }

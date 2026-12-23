@@ -84,7 +84,8 @@ test('pin controls are native swipe actions, labels are outside fixed circles, m
  assert.match(page,/\.width\(44\).height\(44\).type\(ButtonType.Circle\)/);
  assert.match(page,/\.systemMaterial\(profileSwipeMaterial\(danger\)\)/);
  const material=page.slice(page.indexOf('function profileSwipeMaterial'),page.indexOf('@Component'));
- assert.match(material,/if \(danger\) return undefined/);assert.match(material,/sdkApiVersion >= 26/);
+ assert.match(material,/if \(danger\) return undefined/);assert.match(material,/deviceInfo\.apiAvailable\('26\.0\.0'\)/);
+ assert.match(page,/if \(deviceInfo\.apiAvailable\('26\.0\.0'\)\) \{[\s\S]{0,600}\.systemMaterial\(profileSwipeMaterial\(danger\)\)/);
  assert.match(material,/isImmersiveMaterialSupported/);assert.match(material,/interactive: true/);
 });
 

@@ -3,6 +3,8 @@
 本指南介绍如何初始化锁定版本的 mihomo 内核、编译 `libflclash.so`，使用 DevEco Studio 构建并安装 ClashH。
 
 > 项目只发布源码，不提供预编译 HAP 或内核文件。请按[内核版本与补丁](../kernel/README.md)中的说明构建，不使用来源不明的旧二进制文件。
+>
+> 需要命令行构建、复用已配置签名、安装与真机校验时，见[从 0 到真机自动安装](guide/zero-to-device-install.md)。
 
 ## 1. 环境要求
 
@@ -99,8 +101,8 @@ nm -D --defined-only "$SO" | grep InitializeModule
 如需校验最终 HAP 中的内核，从仓库根目录取出其中的文件：
 
 ```bash
-unzip -l entry/build/default/outputs/default/entry-default-signed.hap | grep libflclash.so
-unzip -p entry/build/default/outputs/default/entry-default-signed.hap \
+unzip -l entry/build/development/outputs/default/entry-default-signed.hap | grep libflclash.so
+unzip -p entry/build/development/outputs/default/entry-default-signed.hap \
   libs/arm64-v8a/libflclash.so > /tmp/hap-libflclash.so
 go version -m /tmp/hap-libflclash.so
 ```
@@ -111,9 +113,9 @@ go version -m /tmp/hap-libflclash.so
 ## 5. 用 DevEco Studio 构建并运行
 
 1. 用 DevEco Studio 打开仓库根目录 `clashh/`；
-2. 将 `build-profile.example.json5` 复制为 `build-profile.json5`（已被 `.gitignore` 忽略）；
+2. 仅当 `build-profile.json5` 不存在时从 `build-profile.example.json5` 复制（已被 `.gitignore` 忽略），不要覆盖原有签名配置；
 3. 在 **File → Project Structure → Signing Configs** 配置自动签名或导入本地调试证书，
-   DevEco 会把 `signingConfigs` 写回 `build-profile.json5`；
+   本机签名配置可由 DevEco 保存到忽略的 `.sign/sign-config.json5` 或 `build-profile.json5`。真机必须选择 `development + debug` 并绑定调试 Profile；市场包使用 `default + release` 并绑定独立发布 Profile；
 4. 等待依赖同步完成，选择 `entry`，点击 **Run**；
 5. 首次打开配置页导入配置，点击卡片选中所需配置，回到首页点击连接，按系统提示授予 VPN 权限。
 

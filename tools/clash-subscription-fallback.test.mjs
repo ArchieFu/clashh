@@ -105,17 +105,26 @@ test('empty Clash YAML shell retries the next common User-Agent and keeps final 
   assert.match(f.saved().yaml, /fallback/);
 });
 
+test('legacy ClashH UA-only subscription remains compatible', async () => {
+  const f = fixture(ua => ({body: ua === 'ClashH/0.2.0' ? VALID_CLASH : JSON.stringify({proxies: []})}));
+  const profile = await f.repo.importFromUrlInternal('https://fixture.invalid/sub/synthetic');
+  assert.equal(profile.type, 'remote');
+  assert.deepEqual(f.requests, ['clash.meta', 'ClashMetaForAndroid/2.11.0.Meta',
+    'clash-verge/v1.7.7', 'Clash/1.10.0', 'ClashH/0.2.0']);
+  assert.match(f.saved().yaml, /fallback/);
+});
+
 test('base64 share links are accepted from the final v2ray User-Agent fallback', async () => {
   const f = fixture(ua => {
     if (ua === 'clash.meta' || ua === 'ClashMetaForAndroid/2.11.0.Meta' ||
-      ua === 'clash-verge/v1.7.7' || ua === 'Clash/1.10.0') {
+      ua === 'clash-verge/v1.7.7' || ua === 'Clash/1.10.0' || ua === 'ClashH/0.2.0') {
       return {body: JSON.stringify({proxies: []})};
     }
     return {body: base64Wrapped(ANYTLS + '\n' + ANYTLS_OPTS)};
   });
   const profile = await f.repo.importFromUrlInternal('https://fixture.invalid/sub/synthetic');
   assert.deepEqual(f.requests, ['clash.meta', 'ClashMetaForAndroid/2.11.0.Meta',
-    'clash-verge/v1.7.7', 'Clash/1.10.0', 'v2rayNG/1.9.0']);
+    'clash-verge/v1.7.7', 'Clash/1.10.0', 'ClashH/0.2.0', 'v2rayNG/1.9.0']);
   assert.equal(profile.type, 'remote');
   const proxies = f.saved().yaml.split('proxy-groups:')[0].split('\n').filter(line => line.startsWith('  - {'));
   assert.equal(proxies.length, 2);
@@ -124,7 +133,7 @@ test('base64 share links are accepted from the final v2ray User-Agent fallback',
 test('all fallback UAs with invalid content fail with the first content error and save nothing', async () => {
   const f = fixture(() => ({body: '<!DOCTYPE html><html><body>login</body></html>'}));
   await assert.rejects(f.repo.importFromUrlInternal('https://fixture.invalid/sub/synthetic'), /profile_response_html/);
-  assert.equal(f.requests.length, 5);
+  assert.equal(f.requests.length, 6);
   assert.equal(f.saved(), undefined);
 });
 

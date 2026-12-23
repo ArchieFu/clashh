@@ -43,7 +43,7 @@ export struct MorePage {
   @Prop dockClearance: number = 0;
   private readonly rootTitle: NavigationTitleOptions = immersiveRootTitle();
   private pathStack: NavPathStack = new NavPathStack();
-  private onDestinationVisibilityChanged: (visible: boolean) => void = () => {};
+  onDestinationVisibilityChanged: (visible: boolean) => void = () => {};
 
   private groups: MoreGroup[] = [
     {
