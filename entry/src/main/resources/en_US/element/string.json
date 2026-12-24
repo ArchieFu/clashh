@@ -1,5 +1,6 @@
 {
   "string": [
+    { "name": "proxy_cached_preview", "value": "Last known selections · Refreshing…" },
     { "name": "ip_details", "value": "IP check details" },
     { "name": "ip_location", "value": "Location  %s" },
     { "name": "ip_time", "value": "Checked at  %s" },

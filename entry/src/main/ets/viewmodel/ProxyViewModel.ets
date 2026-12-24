@@ -16,6 +16,7 @@ import { notifyProxyModeChanged } from '../service/ProxyModeEvents';
 
 /** /proxies 响应结构 */
 interface ProxiesResponse {
+  profileCacheKey?: string;
   proxies?: Record<string, Proxy>;
   mode?: string;
   matchTarget?: string;
@@ -591,6 +592,7 @@ export class ProxyViewModel {
   private client: ClashClient;
   private repository: ProfileRepository | null = null;
   private profileUid: string = '';
+  profileCacheKey: string = '';
   matchTarget: string = '';
   get profileKey(): string { return this.profileUid; }
   private context: common.Context | null = null;
@@ -681,6 +683,7 @@ export class ProxyViewModel {
         this.groups = [];
         this.proxies = {};
         this.expanded.clear();
+        this.profileCacheKey = '';
         this.profileUid = store.current;
         this.notify();
       }
@@ -1014,6 +1017,7 @@ export class ProxyViewModel {
     // 同时兼容两种结构，避免配置已经加载却被界面误判为空。
     const proxyMap = data.proxies ?? data as Record<string, Proxy>;
     this.proxies = proxyMap;
+    this.profileCacheKey = data.profileCacheKey ?? '';
     this.matchTarget = data.matchTarget ?? '';
     this.mode = data.mode ?? this.mode;
     this.groups = Object.values(proxyMap)
