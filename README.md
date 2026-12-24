@@ -195,11 +195,12 @@ export GO_OHOS=/path/to/go-ohos
 从项目根目录运行（Node.js 24）：
 
 ```bash
-node --test tools/*.test.mjs
+node --test tools/*.test.mjs scripts/privacy-policy.test.mjs
+python3 scripts/check-privacy-policy.py
 bash scripts/check-no-secrets.sh
 ```
 
-项目提供配置、订阅、备份及连接生命周期的自动化回归测试。当前源码版本为 `v0.2.0 (1000011)`，历史标签 `v0.2.0` 对应构建 1000004；详细变更见 [更新记录](docs/release-notes/)。
+项目提供配置、订阅、备份及连接生命周期的自动化回归测试。当前手机/平板源码里程碑为 `v0.3.0 (1000012)`，对应同名 Git tag；仅记录源码，不代表安装包或应用市场发布。历史标签 `v0.2.0` 对应构建 1000004，保持不变。详细变更见 [版本记录](docs/release-notes/README.md) 与 [v0.3.0 更新说明](docs/release-notes/v0.3.0.md)。
 
 ## 参与项目
 
