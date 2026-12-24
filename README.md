@@ -228,3 +228,9 @@ ClashH 采用 **GPL-3.0-only** 开源许可。感谢 [mihomo](https://github.com
 作者：[LanceC417](https://github.com/LanceC417) · [LICENSE](LICENSE) · [第三方声明](NOTICE.md)
 
 > ClashH 是代理客户端，不提供代理服务或订阅。自动检查仅在应用前台进行，备份为本地文件；协议与网络支持范围详见 [使用指南](docs/guide/user-guide.md)。请依法使用，本软件不提供任何担保。
+
+## 隐私政策
+
+首启显示完整本地隐私政策，明确同意当前版本后才进入业务页面；不同意不进入、不删除已有数据。设置/关于可再次离线阅读。官网政策源文件见 [隐私政策](website/public/privacy.html)。
+
+隐私政策以官网 HTML 为文案来源；涉及处理方式变化时同时同步各语言本地资源、递增 FirstLaunchPrivacy 中的政策版本，并运行 `python3 scripts/check-privacy-policy.py` 和 `node --test scripts/privacy-policy.test.mjs`。
