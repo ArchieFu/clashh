@@ -115,16 +115,16 @@ export struct HomeProxySection {
     if (this.active) {
       this.refresh();
     } else {
-      // 离开首页时停止测速轮询，并作废尚在等待租约的预览刷新。
+      // 离开首页时取消未执行的测速，并作废尚在等待租约的预览刷新。
       this.vm.cancelRefresh();
-      this.vm.stopPolling();
+      this.vm.cancelDelayTests();
     }
   }
 
   aboutToDisappear(): void {
     this.snapshotEpoch++;
     this.vm.cancelRefresh();
-    this.vm.stopPolling();
+    this.vm.cancelDelayTests();
   }
 
   private refresh(): void {
@@ -247,6 +247,7 @@ export struct HomeProxySection {
   private delayText(row: HomeProxyListRow): string {
     if (row.delayState === 'unknown') return '--';
     if (row.delayState === 'timeout') return this.getStr('app.string.home_delay_timeout');
+    if (row.delayState === 'error') return this.getStr('app.string.home_delay_failed');
     return row.delay + 'ms' + (row.delayState === 'stale' ? this.getStr('app.string.home_delay_stale') : '');
   }
 
@@ -579,7 +580,7 @@ export struct HomeProxySection {
     if (state === 'unknown' || state === 'stale') {
       return $r('sys.color.font_secondary');
     }
-    if (state === 'timeout') {
+    if (state === 'timeout' || state === 'error') {
       return $r('app.color.error');
     }
     const delay = row.delay;
