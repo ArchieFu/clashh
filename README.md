@@ -19,11 +19,21 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/LanceC417/clashh/tree/feat/desktop-adaptation">鸿蒙电脑预览</a> ·
   <a href="docs/guide/user-guide.md">使用指南</a> ·
   <a href="docs/build.md">安装与构建</a> ·
   <a href="docs/release-notes/">更新记录</a> ·
   <a href="https://github.com/LanceC417/clashh/issues">反馈建议</a>
 </p>
+
+> [!NOTE]
+> **鸿蒙电脑端开放开发者预览！**
+>
+> 面向 HarmonyOS 7（API 26）ARM64 电脑 / 2in1，独立适配六个原生桌面模块，支持 TUN / 本地代理、配置编辑、监控、流量账本及桌面增强功能。欢迎拥有鸿蒙电脑真机的开发者参与测试。
+>
+> [查看桌面适配分支、窗口截图和构建指南](https://github.com/LanceC417/clashh/tree/feat/desktop-adaptation) · [提交测试反馈](https://github.com/LanceC417/clashh/issues)
+>
+> 电脑端目前仍在独立分支验证，尚未合并 main；手机和平板使用方式不变。
 
 ## 关于 ClashH
 
